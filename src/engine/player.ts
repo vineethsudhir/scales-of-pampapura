@@ -1,0 +1,215 @@
+import { CATALOG } from '../models/catalog.ts';
+import type { ModelMeta } from '../models/types.ts';
+import { RING } from '../sim/data.ts';
+import type { DistrictId } from '../sim/data.ts';
+import { BARRIERS, BARRIER_T, DISTRICTS, PLACES, PORTALS, RIVER_Z, WORLD } from '../world/layout.ts';
+import type { Place, Portal } from '../world/layout.ts';
+
+interface Rect { x0: number; x1: number; z0: number; z1: number }
+
+const rectFromCollider = (px: number, pz: number, ry: number, c: { x: number; z: number; w: number; d: number }): Rect => {
+  const cs = Math.cos(ry);
+  const sn = Math.sin(ry);
+  const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
+    const x = c.x + (i! * c.w) / 2;
+    const z = c.z + (j! * c.d) / 2;
+    return [px + x * cs + z * sn, pz - x * sn + z * cs] as const;
+  });
+  const xs = pts.map((p) => p[0]);
+  const zs = pts.map((p) => p[1]);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+};
+
+const T = BARRIER_T / 2;
+const SOLIDS: readonly Rect[] = [
+  ...BARRIERS.map(({ line: [x0, z0, x1, z1] }) =>
+    x0 === x1
+      ? { x0: x0 - T, x1: x1 + T, z0, z1 }
+      : { x0, x1, z0: z0 - T, z1: z1 + T },
+  ),
+  ...PLACES.flatMap((p) => {
+    const meta = (CATALOG as Record<string, ModelMeta>)[p.m]!;
+    return meta.colliders.map((c) => rectFromCollider(p.x, p.z, p.ry ?? 0, c));
+  }),
+];
+
+const PLAYER_R = 0.42;
+const WALK_SPEED = 7.6;
+
+function blockedAt(x: number, z: number): boolean {
+  if (x < WORLD.minX + 1 || x > WORLD.maxX - 1 || z < RIVER_Z + 0.8 || z > WORLD.maxZ - 1) return true;
+  for (const s of SOLIDS) {
+    if (x > s.x0 - PLAYER_R && x < s.x1 + PLAYER_R && z > s.z0 - PLAYER_R && z < s.z1 + PLAYER_R) return true;
+  }
+  return false;
+}
+
+import { WONDERS } from '../ui/wonders.ts';
+
+export interface NearbyInteractable {
+  kind: 'npc' | 'stall' | 'guild' | 'gate' | 'wonder';
+  label: string;
+  place?: Place;
+  wonderId?: string;
+  portalIndex?: number;
+  portal?: Portal;
+  targetDistrict?: DistrictId;
+  dist: number;
+}
+
+export interface PortalEvent {
+  portalIndex: number;
+  portal: Portal;
+  targetDistrict: DistrictId;
+}
+
+export class PlayerController {
+  x: number;
+  z: number;
+  heading = 0;
+  vx = 0;
+  vz = 0;
+  private portalCooldown = 0;
+
+  constructor(startDistrict: DistrictId = 'hampi_bazaar') {
+    const d = DISTRICTS.find((k) => k.id === startDistrict) ?? DISTRICTS[0]!;
+    this.x = d.spawn[0];
+    this.z = d.spawn[1];
+  }
+
+  teleportToDistrict(id: DistrictId) {
+    const d = DISTRICTS.find((k) => k.id === id);
+    if (!d) return;
+    this.x = d.spawn[0];
+    this.z = d.spawn[1];
+    this.vx = 0;
+    this.vz = 0;
+    this.portalCooldown = 0.45;
+  }
+
+  /** Step player movement with axis-separated sliding and return any crossed portal. */
+  step(dt: number, mx: number, mz: number, currentDistrict: DistrictId): PortalEvent | null {
+    if (this.portalCooldown > 0) this.portalCooldown = Math.max(0, this.portalCooldown - dt);
+
+    const prevX = this.x;
+    const prevZ = this.z;
+    const dx = mx * WALK_SPEED * dt;
+    const dz = mz * WALK_SPEED * dt;
+
+    if (dx !== 0 && !blockedAt(this.x + dx, this.z)) this.x += dx;
+    if (dz !== 0 && !blockedAt(this.x, this.z + dz)) this.z += dz;
+
+    this.vx = dt > 0 ? (this.x - prevX) / dt : 0;
+    this.vz = dt > 0 ? (this.z - prevZ) / dt : 0;
+    if (Math.hypot(this.vx, this.vz) > 0.2) {
+      const desired = Math.atan2(this.vx, this.vz);
+      let diff = desired - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.heading += diff * Math.min(1, dt * 14);
+    }
+
+    if (this.portalCooldown > 0) return null;
+
+    // Check portal crossings
+    const curIdx = RING.indexOf(currentDistrict);
+    for (let i = 0; i < PORTALS.length; i++) {
+      const p = PORTALS[i]!;
+      const a = RING[i]!;
+      const b = RING[(i + 1) % RING.length]!;
+      if (a !== currentDistrict && b !== currentDistrict) continue;
+
+      const targetDistrict = a === currentDistrict ? b : a;
+      const inBand =
+        p.axis === 'x'
+          ? Math.abs(this.z - p.z) <= p.half + 0.5
+          : Math.abs(this.x - p.x) <= p.half + 0.5;
+      if (!inBand) continue;
+
+      // Determine whether the player is moving across the line toward the neighbouring district
+      const distAfter = p.axis === 'x' ? this.x - p.x : this.z - p.z;
+      const distBefore = p.axis === 'x' ? prevX - p.x : prevZ - p.z;
+      const targetSpawn = DISTRICTS.find((d) => d.id === targetDistrict)!.spawn;
+      const targetSign = Math.sign((p.axis === 'x' ? targetSpawn[0] - p.x : targetSpawn[1] - p.z) || 1);
+
+      const triggerOffset = p.gate ? -1.4 : 0.45;
+      const crossed =
+        distAfter * targetSign >= triggerOffset &&
+        (distBefore * targetSign < triggerOffset || Math.hypot(mx, mz) > 0.1);
+
+      if (crossed && curIdx !== -1) {
+        this.portalCooldown = 0.55;
+        return { portalIndex: i, portal: p, targetDistrict };
+      }
+    }
+
+    return null;
+  }
+
+  pushBackFromPortal(portal: Portal, stayDistrict: DistrictId) {
+    const staySpawn = DISTRICTS.find((d) => d.id === stayDistrict)!.spawn;
+    const staySign = Math.sign((portal.axis === 'x' ? staySpawn[0] - portal.x : staySpawn[1] - portal.z) || 1);
+    const back = staySign * (portal.gate ? 5.8 : 2.4); // gates: clear the 10-deep S-bend walls
+    if (portal.axis === 'x') this.x = portal.x + back;
+    else this.z = portal.z + back;
+    this.portalCooldown = 0.45;
+  }
+
+  stepThroughPortal(portal: Portal, targetDistrict: DistrictId) {
+    const targetSpawn = DISTRICTS.find((d) => d.id === targetDistrict)!.spawn;
+    const targetSign = Math.sign((portal.axis === 'x' ? targetSpawn[0] - portal.x : targetSpawn[1] - portal.z) || 1);
+    if (portal.axis === 'x') this.x = portal.x + targetSign * (portal.gate ? 5.6 : 1.6);
+    else this.z = portal.z + targetSign * (portal.gate ? 5.6 : 1.6);
+    this.portalCooldown = 0.55;
+  }
+
+  findNearestInteractable(currentDistrict: DistrictId): NearbyInteractable | null {
+    let best: NearbyInteractable | null = null;
+
+    for (const p of PLACES) {
+      let kind: 'npc' | 'stall' | 'guild' | 'wonder' | null = null;
+      if (p.m.startsWith('npc_')) kind = 'npc';
+      else if (p.m.startsWith('stall_')) kind = 'stall';
+      else if (p.m === 'guild_hall') kind = 'guild';
+      else if (p.m in WONDERS && p.m !== 'gateway_zigzag') kind = 'wonder';
+      if (!kind) continue;
+
+      const meta = (CATALOG as Record<string, ModelMeta>)[p.m]!;
+      const reach =
+        kind === 'npc'
+          ? 3.4
+          : kind === 'wonder'
+            ? Math.max(meta.w, meta.d) * 0.55 + 3.4
+            : Math.max(meta.w, meta.d) * 0.5 + 2.6;
+      const dist = Math.hypot(this.x - p.x, this.z - p.z);
+      // Prefer NPCs/Stalls slightly over distant monuments if overlapping
+      const score = kind === 'wonder' ? dist + 1.8 : dist;
+      const bestScore = best ? (best.kind === 'wonder' ? best.dist + 1.8 : best.dist) : Infinity;
+      if (dist <= reach && score < bestScore) {
+        best = { kind, label: meta.label, place: p, wonderId: kind === 'wonder' ? p.m : undefined, dist };
+      }
+    }
+
+    // Also allow interacting with a nearby toll gate manually
+    for (let i = 0; i < PORTALS.length; i++) {
+      const p = PORTALS[i]!;
+      if (!p.gate) continue;
+      const a = RING[i]!;
+      const b = RING[(i + 1) % RING.length]!;
+      if (a !== currentDistrict && b !== currentDistrict) continue;
+      const dist = Math.hypot(this.x - p.x, this.z - p.z);
+      if (dist <= 6.2 && (!best || dist < best.dist)) {
+        best = {
+          kind: 'gate',
+          label: `${p.gate.charAt(0).toUpperCase() + p.gate.slice(1)} Toll Gate`,
+          portalIndex: i,
+          portal: p,
+          targetDistrict: a === currentDistrict ? b : a,
+          dist,
+        };
+      }
+    }
+
+    return best;
+  }
+}

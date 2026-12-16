@@ -1,0 +1,1304 @@
+{
+  "npcs": [
+    {
+      "id": "gauramma_settiti",
+      "name": "Gauramma Settiti",
+      "title": "Guild Elder of the Ayyavole Five Hundred",
+      "culture": "Kannada · Ayyavole guild elder",
+      "districtId": "hampi_bazaar",
+      "role": "mentor",
+      "visualStyle": {
+        "primaryColor": "#C98A1B",
+        "secondaryColor": "#EFE3C8",
+        "headwear": "white hair in a low bun with a small gold nose stud",
+        "prop": "cloth-bound ledger and brass stylus"
+      },
+      "greetingsByAct": {
+        "1": "Ten Varaha in your pouch and a whole bazaar ahead of you—start with pepper, which is cheap here and half again dearer past the Talarigatta toll.",
+        "2": "The Krishna Bazaar opens and every farmer wants an advance before the canal runs full, so lend only to honest hands and never forget to collect.",
+        "3": "You wear a merchant house on your shoulders now—remember that a signed hundi weighs less than a sack and reaches farther than an oxcart.",
+        "4": "The Raya's years grow short and the court can smell it, so turn some of your paper into stone, lamps and a name men still trust after you are gone."
+      },
+      "marketHints": [
+        "Buy rice in Krishna Farms (0.75×) and betel there too (0.8×), then sell rice at the Royal Centre (1.3×) or betel in Pan Supari (1.35×).",
+        "Repay a loan before its due turn to raise Maryada—every point lowers your interest and widens your sell spread.",
+        "Keep two or three Varaha in coin for tolls and ferry fares; a full warehouse will not pay a Jital to Talarigatta."
+      ],
+      "economicsQuote": "Coin you can borrow. Maryada you must grow, like areca, slowly.",
+      "trustHook": "Guild rank, your first credit line and warehouse introductions unlock as you repay loans and keep fair weights; at high guild rank she brokers your standing before the Raya."
+    },
+    {
+      "id": "devanna_saraf",
+      "name": "Devanna the Saraf",
+      "title": "Saraf (Money-Changer & Gold-Weigher) of Hampi Bazaar",
+      "culture": "Kannada · saraf and coin-weigher",
+      "districtId": "hampi_bazaar",
+      "role": "specialist",
+      "visualStyle": {
+        "primaryColor": "#24587A",
+        "secondaryColor": "#D9A441",
+        "headwear": "cotton angavastram wound about the head",
+        "prop": "folded touchstone, small brass balance and a box of punches"
+      },
+      "greetingsByAct": {
+        "1": "A Varaha is only as good as the gold a thief cannot shave off, so put your coin on my scales before someone else's scales find you first.",
+        "2": "Ten Hana make a Varaha, a Tara is silver small change and a Jital buys a meal—and every one of them wants a bath in the Tungabhadra before I weigh it.",
+        "3": "Merchants come from Goa with foreign silver and go home with our Varahas, so when the queue at my counter is long, silver is cheap and gold is dear.",
+        "4": "Half the bazaar is whispering clipped coin, so keep your heaviest Varahas for big contracts and let the light ones travel to men you will never meet again."
+      },
+      "marketHints": [
+        "Change Hana into Varaha at his table before a panic: full-weight gold holds value when shaved coin floods the bazaar.",
+        "In a Clipped-Coin Panic pay his small weighing fee for certified Varaha and refuse shaved Hana.",
+        "Foreign silver buys fewer Varaha the week a Portuguese armada docks—change it before the news spreads, not after."
+      ],
+      "economicsQuote": "Shaved coin chases honest gold into the strongbox—so weigh first, trust second.",
+      "trustHook": "Cracked-coin detection, fair-weight certification and small hundi drafts at a 2% fee unlock first; his trust brings early notice of coin-clipping rings before the panic hits."
+    },
+    {
+      "id": "bibi_zaynab",
+      "name": "Bibi Zaynab",
+      "title": "Broker of Betel, Cloth & Forward Advances",
+      "culture": "Kannada Muslim · textile and spice broker",
+      "districtId": "krishna_farms",
+      "role": "broker",
+      "visualStyle": {
+        "primaryColor": "#F3E9D2",
+        "secondaryColor": "#9B2C3A",
+        "headwear": "embroidered cotton veil",
+        "prop": "folded chintz swatch and knotted advance ledger"
+      },
+      "greetingsByAct": {
+        "1": "White cloth is a price and dyed cloth is a conversation, so bring me undyed calico from the weavers and we will make the bazaar talk.",
+        "2": "The canal gardens are green and the betel baskets are full, and I will advance coin to a grower today for leaf delivered after the harvest at a discount that pays us both.",
+        "3": "From Pan Supari to the Moorish Quarter my agents watch indigo and pepper—you carry the goods and I carry the risk, which is all a forward contract really is.",
+        "4": "Every caravan out of the south is a question now, so spread your advances across three harvests and three roads and never put the whole monsoon in one boat."
+      },
+      "marketHints": [
+        "Take her forward advance on canal betel or cloth: coin now, delivery at harvest, and margin for both when you sell into Pan Supari at 1.35×.",
+        "Betel spoils 25% a turn, so turn it fast—never warehouse a basket you mean to hold through the rains.",
+        "Buy undyed cotton in Pan Supari (0.8×) or the Ferry (0.85×) and sell cloth in Vitthala (1.2×) or Soolai (1.15×)."
+      ],
+      "economicsQuote": "Never put the whole monsoon in one boat.",
+      "trustHook": "Forward-purchase contracts with farmers, dyed-cloth orders and her Pan Supari and Moorish Quarter agent network unlock as you deliver on time."
+    },
+    {
+      "id": "basavanna_kadirampura",
+      "name": "Basavanna of Kadirampura",
+      "title": "Canal Cultivator of Kadirampura",
+      "culture": "Kannada · Kadirampura betel and rice grower",
+      "districtId": "krishna_farms",
+      "role": "specialist",
+      "visualStyle": {
+        "primaryColor": "#4FA893",
+        "secondaryColor": "#8C5A3C",
+        "headwear": "white turban with a red border",
+        "prop": "rice stalk and copper irrigation sluice key"
+      },
+      "greetingsByAct": {
+        "1": "The Tungabhadra feeds the canal and the canal feeds us, so buy my rice early and you will eat well when the monsoon fails.",
+        "2": "Krishna Bazaar grows around the new temple and grain stores fill along the pushkarani, so sign a forward contract now for harvest rice at a fair price.",
+        "3": "Every extra mouth in the Royal Centre needs rice and the army buys grain by the cartload, yet my fields will not grow faster because a war begins.",
+        "4": "Two good harvests have made the canal country rich, but the rains are late again, so hold some grain back—not out of greed, out of sense."
+      },
+      "marketHints": [
+        "Buy rice from him in Krishna Farms at 0.75× and carry it to the Royal Centre (1.3×) or hold it for a failed monsoon.",
+        "Sign his pre-harvest forward contract: pay part now and collect rice at a discount before Mahanavami demand lifts prices.",
+        "After a bumper harvest rice drops below 0.7×—buy extra and store it for the festival or a war levy."
+      ],
+      "economicsQuote": "A monsoon is a speculation; an irrigation ditch is capital.",
+      "trustHook": "Harvest forward contracts, canal-side warehouse space and early warning of floods or bumper harvests unlock as you honour your delivery dates."
+    },
+    {
+      "id": "marco_aniello_ferraro",
+      "name": "Messer Marco Aniello Ferraro",
+      "title": "Neapolitan Merchant & Agent of Venice",
+      "culture": "Italian (Naples) · travelling merchant",
+      "districtId": "soolai_bazaar",
+      "role": "foreign_merchant",
+      "visualStyle": {
+        "primaryColor": "#8C1D2C",
+        "secondaryColor": "#2A2421",
+        "headwear": "soft black berretta cap with a gold pin",
+        "prop": "coral casket, letter of credit and pocket compass"
+      },
+      "greetingsByAct": {
+        "1": "In Venice they weigh your pepper, while in Napoli we first ask your name and then we cheat you—so tell me your name, I am Ferraro, and I pay honestly when it profits me.",
+        "2": "Red coral from the Mediterranean and pepper from Malabar—I have one and you have the other, and the distance between us is my entire business plan.",
+        "3": "A Portuguese sailor says the sea road to the Indies is open to anyone with a hull, though the Portuguese disagree with cannons, so I prefer to sell to both and dine with neither.",
+        "4": "I am going home while the sea is open—come with me to Naples, to the lemon terraces and my mountain, who has been asleep for years and is a very restful neighbour."
+      },
+      "marketHints": [
+        "Sell him red coral and foreign luxuries at Soolai prices (1.3×)—he values them by the Italian market, not by a Deccan haggler's face.",
+        "When his galley is in port, luxuries are plentiful; stock up before Mahanavami when velvet and coral climb.",
+        "Keep his letter of credit: it travels lighter than coin and raises Messer's Trust with every completed deal."
+      ],
+      "economicsQuote": "Profit is the rent the world pays a man for carrying things across it.",
+      "trustHook": "Messer's Trust rises when you deliver gems and pepper to spec; at high trust and sufficient wealth he opens the voyage to Naples, the Mountain Across the Sea."
+    },
+    {
+      "id": "chinnadevi_veena",
+      "name": "Chinnadevi the Veena Player",
+      "title": "Veena Player of the Soolai Salons",
+      "culture": "Telugu–Kannada · salon musician and court gossip",
+      "districtId": "soolai_bazaar",
+      "role": "specialist",
+      "visualStyle": {
+        "primaryColor": "#F5F0E4",
+        "secondaryColor": "#D98A2B",
+        "headwear": "jasmine garlands braided into dark hair",
+        "prop": "veena resting across her knee and a silver gossip fan"
+      },
+      "greetingsByAct": {
+        "1": "A veena string tells the truth when it is tightened and a courtier's tongue only when it is loosened by betel, so what would you like to hear first?",
+        "2": "The new temple at Soolai fills with lamp smoke and young nobles who buy flowers, perfume and gossip, and two of those things I can sell you myself.",
+        "3": "Raichur drums are beating and the salons have gone quiet—when generals buy perfume for their sweethearts, war is certain, and when they sell horses, it is already over.",
+        "4": "The Raya's cough is worse than the poets admit, so buy your comforts, patron, but keep a cart pointed south and a friend who knows the road."
+      },
+      "marketHints": [
+        "Pay for a salon seat to hear next turn's event warning before the town crier posts it.",
+        "Buy betel in Krishna Farms (0.8×) and saffron or flowers cheaply, then sell into Soolai's salon demand (1.3×).",
+        "When she says festival lamps and garlands are being ordered, buy velvet, saffron and betel before the Mahanavami crowd arrives."
+      ],
+      "economicsQuote": "Every rumour has a price; the trick is buying it before the musicians do.",
+      "trustHook": "Paid salon patronage and gifts earn early event alerts one turn before the town crier and introductions to Soolai's luxury buyers."
+    },
+    {
+      "id": "pattanaswami_timmanna",
+      "name": "Pattanaswami Timmanna",
+      "title": "Pattanaswami (Market Master) & Sunka Collector of Talarigatta",
+      "culture": "Kannada · Pattanaswami and customs chief",
+      "districtId": "ferry_toll",
+      "role": "official",
+      "visualStyle": {
+        "primaryColor": "#7C8079",
+        "secondaryColor": "#D9A441",
+        "headwear": "tall dark turban with a brass badge",
+        "prop": "sealed licence, measuring rod and iron-bound toll chest"
+      },
+      "greetingsByAct": {
+        "1": "Open the sack—no, the other sack—because Sunka is three to eight parts in every hundred and my scale does not round down.",
+        "2": "Every bullock train from Goa to Hampi passes Talarigatta and every one of them pays me, so buy a licence and I will remember your face for a good reason.",
+        "3": "This gate is the granite wall's only honest door, so if I see your goods on the night road I will see your name on the blacklist by morning.",
+        "4": "The toll lease is heavy this year and the Raya wants his war chest full, so pay promptly and I can still keep the suits of the bazaar away from your stall."
+      },
+      "marketHints": [
+        "Talarigatta levies Sunka on cargo coming from the Ferry and Vitthala (3–8% of value), so declare honestly and haggle the rate before you cross.",
+        "Buy a trade licence early: it lowers scrutiny and turns a first offence into a warning instead of a fine.",
+        "Never take the night road unless you can afford the Heat—Pattanaswami's informers are cheaper than your cargo."
+      ],
+      "economicsQuote": "The wall has one gate for honest men and no gate for the rest.",
+      "trustHook": "Licences, reduced toll rates and a warning instead of a fine on your first honest bookkeeping slip unlock; high Heat turns him from doorwarden into prosecutor."
+    },
+    {
+      "id": "malla_coracle_ferryman",
+      "name": "Malla the Coracle Ferryman",
+      "title": "Coracle Ferryman of the Tungabhadra",
+      "culture": "Kannada–Telugu · Anegundi river boatman",
+      "districtId": "ferry_toll",
+      "role": "specialist",
+      "visualStyle": {
+        "primaryColor": "#5E7F7A",
+        "secondaryColor": "#C9BBA0",
+        "headwear": "tied cotton head-cloth, shoulders glistening wet",
+        "prop": "round wicker coracle and bamboo paddle"
+      },
+      "greetingsByAct": {
+        "1": "My coracle has carried princes, pepper and the occasional goat, and two Jital a crossing for a man your size is a fair fare with the river watching.",
+        "2": "The Ancient Bridge has gone to broken pillars, so it is me or the long way round—and in the monsoon the water tells me when to stay ashore.",
+        "3": "Aye, I row night crossings, but the toll gate's lanterns see far and your wet feet leave prints on the granite.",
+        "4": "A hundred boats used to cross here when the city was hungry, and now the far bank is quiet and the wind from Anegundi smells of dry grass."
+      },
+      "marketHints": [
+        "Pay him to cross between the Ferry and Vitthala quickly; in the monsoon the river may close and force the long toll road.",
+        "His night ferry offers high reward and high Heat—use it only when your trail is clean and the cargo is expendable.",
+        "River gossip from Anegundi is free with the fare and often tells you which Deccan goods reach the Ferry first."
+      ],
+      "economicsQuote": "The river takes its fee from everyone; the toll collector merely keeps the ledger.",
+      "trustHook": "Priority crossings, river gossip on Deccan caravans and a risky night-ferry option unlock as you pay honest fares and never tip off the toll men."
+    },
+    {
+      "id": "duarte_vaz",
+      "name": "Duarte Vaz",
+      "title": "Portuguese Horse Factor from Goa",
+      "culture": "Portuguese (Goa) · horse factor and merchant",
+      "districtId": "vitthala_bazaar",
+      "role": "foreign_merchant",
+      "visualStyle": {
+        "primaryColor": "#1F4E79",
+        "secondaryColor": "#A3262A",
+        "headwear": "broad-brimmed felt hat with a tarnished cockade",
+        "prop": "brass horse-bit, sealed contract and black leather ledger"
+      },
+      "greetingsByAct": {
+        "1": "Eighteen horses left Hormuz and fifteen arrived—shall we discuss the three, or the price of the fifteen?",
+        "2": "Goa is ours now and the Arabian studs come through our port, so I can sell you a warhorse or sell to you and Bijapur both, provided each of you says nothing.",
+        "3": "The Raya needs ten thousand horse and the Deccan sultans need twelve, and my cousins in Hormuz cannot breed them fast enough, so the price stays delicious.",
+        "4": "The Portuguese crown wants a monopoly on horse sales into Vijayanagara, and a monopoly is a wonderful thing for whoever holds the paper."
+      },
+      "marketHints": [
+        "Warhorses are cheapest at Vitthala (0.85×) but cost 2 Hana a turn in fodder; sell to the Royal Stables (1.25×, first refusal) only after checking their fixed price.",
+        "When his ships dock horse supply rises; a shipwreck at Hormuz pushes horse prices up 30–50%.",
+        "Never contract a horse secretly to Bijapur while the crown claims first refusal—Duarte smiles, then someone tells the spies."
+      ],
+      "economicsQuote": "Eighteen horses left Hormuz. Fifteen arrived. Shall we discuss the three, or the price of the fifteen?",
+      "trustHook": "Legal horse-lot contracts, Portuguese shipping news and safe-passage letters through Goa unlock; at high trust he warns you of embargoes before they land."
+    },
+    {
+      "id": "lim_wei_chen",
+      "name": "Lim Wei-Chen",
+      "title": "Hokkien Factor of Malacca & Pulicat",
+      "culture": "Chinese (Hokkien) · Malacca–Pulicat porcelain and silk factor",
+      "districtId": "vitthala_bazaar",
+      "role": "broker",
+      "visualStyle": {
+        "primaryColor": "#3F6E8C",
+        "secondaryColor": "#6C7A4E",
+        "headwear": "black silk cap with a jade bead",
+        "prop": "blue-and-white porcelain bowl turned under his thumb and a string of cash coins"
+      },
+      "greetingsByAct": {
+        "1": "I am a long way from Malacca—my grandfather's ship, my father's ledger and now my stall—and I sell blue-and-white porcelain and China silk, but not the recipe.",
+        "2": "Through the Strait of Malacca the junks bring pepper out and porcelain in, and since the Portuguese took Malacca in 1511 the porcelain still sails, only the tax collector changes hat.",
+        "3": "Tap this bowl and listen: the glaze rings true on a Ming piece and dull on a copy, and half the bazaar cannot hear the difference, which is why I price each bowl differently.",
+        "4": "A Ming kiln mark is a promise from a potter who died before we were born, so sail safe and inspect every crate, because breakage and fakes are the only wage I pay the sea."
+      },
+      "marketHints": [
+        "He sells porcelain and China silk at Vitthala's 0.85×, while the Royal Centre pays 1.35× and Soolai 1.3×—carry crates where the buyers dress well.",
+        "Ask him to tap-test a bowl before you buy: authentic porcelain resells at full value, copies collapse once exposed.",
+        "When a Malacca junk docks at Pulicat, porcelain drops toward 0.7×—stock up before the next monsoon closes the coast."
+      ],
+      "economicsQuote": "Tap the bowl, not the seller—the man who cannot tell a copy from a treasure pays for both.",
+      "trustHook": "Sealed porcelain crates, direct Malacca junk orders and gem-lot assay seals from Nagappa unlock as you trade honestly; he also hints at counterfeit shipments."
+    },
+    {
+      "id": "khwaja_mir_hasan",
+      "name": "Khwaja Mir Hasan",
+      "title": "Hormuz Broker & Hundi Banker",
+      "culture": "Persian (Hormuz) · Muslim broker and financier",
+      "districtId": "pan_supari",
+      "role": "broker",
+      "visualStyle": {
+        "primaryColor": "#B5532A",
+        "secondaryColor": "#EFE3C8",
+        "headwear": "tall embroidered Persian cap wrapped in fine muslin",
+        "prop": "brass inkwell, reed pen and a ribbon-bound bundle of hundi drafts"
+      },
+      "greetingsByAct": {
+        "1": "A paper from me is gold in Hormuz and a paper from a stranger is paper, so buy my signature before you need it.",
+        "2": "I know today's price at Bhatkal, and what is it worth to you to know it too, when information is never free even if it tastes of cardamom?",
+        "3": "The Portuguese took Hormuz in 1515, so now the safest pearls wear a Portuguese pass—I insure the voyage and call it a banking fee.",
+        "4": "When a hundred merchants are happy credit is cheap, and when two of them are scared credit is a rope, so watch their faces and not their ledgers."
+      },
+      "marketHints": [
+        "Buy a hundi draft to move value between districts without carrying coin—his fee is 2%, and a dishonoured draft costs honour.",
+        "Pay for his Bhatkal and Hormuz price news before a big pepper, coral or pearl trade; information is the real margin.",
+        "When he tightens credit after a war scare, collect your receivables and hold Varaha—a credit squeeze turns goods into fire-sale prices."
+      ],
+      "economicsQuote": "A paper from me is gold in Hormuz; a paper from a stranger is paper.",
+      "trustHook": "Hundi drafts, price intelligence from Hormuz and Bhatkal, and shipment insurance unlock as your Maryada grows; he invests alongside you on high-trust deals."
+    },
+    {
+      "id": "kunjali_kozhikode",
+      "name": "Kunjali of Kozhikode",
+      "title": "Malabar Spice Caravaneer of Kozhikode",
+      "culture": "Malabari Muslim (Mappila) · pepper and cardamom caravaneer",
+      "districtId": "pan_supari",
+      "role": "foreign_merchant",
+      "visualStyle": {
+        "primaryColor": "#2F2B28",
+        "secondaryColor": "#5F8A4A",
+        "headwear": "white skullcap with a white muslin shawl",
+        "prop": "pepper sack tied with coir rope and a brass spice scoop"
+      },
+      "greetingsByAct": {
+        "1": "Pepper grows on the wet hills of Malabar and rides on bullocks up the Ghats to your stall, so every sack has one foot in my village and one in your bazaar.",
+        "2": "The Portuguese have a fort at Cannanore and permits at every river mouth, so the price of pepper is now half monsoon weather and half Lisbon politics.",
+        "3": "Cardamom from the Ghats and cinnamon from Ceylon arrive when the Arabian Sea is calm, and when the monsoon blows the sacks wait and the price climbs.",
+        "4": "The pepper on your plate is safe, but the pepper in your warehouse is only as safe as the next convoy, so sell half before the monsoon and keep half to sell after it."
+      },
+      "marketHints": [
+        "Buy pepper and cardamom from him in Pan Supari (0.9×) or at the Ferry (0.85×) and sell at Vitthala (1.25×) or the Royal kitchens (1.2×).",
+        "Spices barely spoil, so hold cardamom and pepper through a monsoon or Cartaz crackdown rather than dumping into a flooded market.",
+        "Before the southwest monsoon, buy one extra sack—the west-coast ports shut in June and prices jump 25–60%."
+      ],
+      "economicsQuote": "Monsoon or Portuguese, someone always gets paid for carrying the pepper.",
+      "trustHook": "Direct Malabar spice lots at wholesale, pre-monsoon advance orders and caravan-delay warnings unlock as you buy consistently and pay on time."
+    },
+    {
+      "id": "allasani_peddana",
+      "name": "Allasani Peddana",
+      "title": "Court Poet of the Ashtadiggaja Circle",
+      "culture": "Telugu · court poet (Ashtadiggaja)",
+      "districtId": "royal_centre",
+      "role": "patron",
+      "visualStyle": {
+        "primaryColor": "#EFE3C8",
+        "secondaryColor": "#D9A441",
+        "headwear": "gold-embroidered Telugu turban",
+        "prop": "palm-leaf manuscript and a pearl-handled stylus"
+      },
+      "greetingsByAct": {
+        "1": "A king remembers who paid for the tank long after he forgets who sold the horse, so even a pedlar can write himself into that stanza.",
+        "2": "Your accounts are tidy, but has your life any metre—endow a lamp in the new Krishna Temple and the poets will find you a rhyme.",
+        "3": "The Raya has built tanks, temples and a city where the world trades, because wealth is only a completed sentence when it becomes a public good.",
+        "4": "Poets hold up seven corners of the world, and the Raya has decided the eighth needs someone who can count and someone who kept his honour while growing rich."
+      },
+      "marketHints": [
+        "Endow temple lamps, tanks and feeding halls to raise Seva; the Eighth Elephant seat needs Seva 70+, Maryada 80+, Favour 70+ and Heat under 20.",
+        "High Seva and court poetry open royal audiences where the court pays 1.3–1.35× for fine goods.",
+        "Visit him before the 1529 judgement: the Council of Eight rewards a spotless public name as surely as a heavy treasury."
+      ],
+      "economicsQuote": "A king remembers who paid for the tank long after he forgets who sold the horse.",
+      "trustHook": "Patronage commissions and nomination to the Council of Eight (Ending 4) unlock through Seva, Maryada and Raya's Favour; he also explains the path to the eighth seat."
+    },
+    {
+      "id": "nayaka_venkatarama",
+      "name": "Nayaka Venkatarama",
+      "title": "Master of the Royal Stables",
+      "culture": "Telugu–Kannada · Nayaka court officer",
+      "districtId": "royal_centre",
+      "role": "official",
+      "visualStyle": {
+        "primaryColor": "#D9A441",
+        "secondaryColor": "#3F474A",
+        "headwear": "steel-plumed war turban",
+        "prop": "horse tally stick, royal seal and a polished bit"
+      },
+      "greetingsByAct": {
+        "1": "The Raya's stables buy the best horses first—that is not a monopoly, merchant, it is the law, and the law has cavalry.",
+        "2": "Every warhorse entering the capital must pass my tally, so bring me a sound Arabian and I will pay the fixed royal price without haggling.",
+        "3": "Raichur needs remounts and the Mahanavami review needs show horses, and both keep my stableboys up at night and both are good for your purse.",
+        "4": "When the great Raya's health fails every nayaka will want loyal horsemen, so bring horses early and bring your bills in writing."
+      },
+      "marketHints": [
+        "Present warhorses to the Royal Stables first: you receive the fixed price, gain Favour and avoid seizure.",
+        "Selling a horse to Bijapur or a rival nayaka around him raises Heat—do it only with silent books and a fast ferry.",
+        "Bring horses for Mahanavami and Raichur mobilisation, when royal Favour and prices both peak (1.25–1.5×)."
+      ],
+      "economicsQuote": "First refusal is a monopoly the crown calls duty and prices as it pleases.",
+      "trustHook": "Royal stable purchase contracts, warhorse tender notices and Favour payouts unlock as you supply sound mounts honestly; dodge him twice and his tally men start watching your stalls."
+    },
+    {
+      "id": "nagappa_assayer",
+      "name": "Nagappa the Assayer",
+      "title": "Gem Assayer of Vajrakarur · Southern Gate Gem-Ward",
+      "culture": "Kannada · gem assayer and diamond trader",
+      "districtId": "kamalapura_gate",
+      "role": "specialist",
+      "visualStyle": {
+        "primaryColor": "#3F474A",
+        "secondaryColor": "#8E2F3C",
+        "headwear": "tied dark cotton headcloth with a small brass loupe at the brow",
+        "prop": "steel touchstone, brass tweezers and a folded white cloth for sorting stones"
+      },
+      "greetingsByAct": {
+        "1": "Breathe on it—glass keeps your breath and a diamond gives it back—so stop breathing on my stones and let us talk price.",
+        "2": "Vajrakarur diggings and the Krishna valley send their stones through the southern gate before they reach the Vitthala gem row, so I look first and the bazaar argues later.",
+        "3": "Very fine, very large, and so large it is now the Raya's—remember that any stone above the royal threshold belongs to the crown, and the crown does not haggle.",
+        "4": "A diamond is the easiest fortune in the world to own and the hardest to eat, so keep coin for your supper and stones for your legacy."
+      },
+      "marketHints": [
+        "Have every gem parcel assayed: a real stone sells at full value, while a glass copy is exposed before you pay for it.",
+        "Diamonds are rich on paper and slow to sell (35% volatility), so keep enough coin to cover tolls and debts before you buy.",
+        "Any diamond above the royal threshold goes to the Raya's first refusal—sell small parcels or deliver large ones openly for Favour."
+      ],
+      "economicsQuote": "Breathe on it. Glass keeps your breath; a diamond gives it back.",
+      "trustHook": "Gem grading and fake detection unlock at once; a written assay seal lets you resell stones at full value, and his warnings flag parcels reserved for the Raya."
+    },
+    {
+      "id": "ramaswamy_road_crier",
+      "name": "Ramaswamy the Road-Crier",
+      "title": "Town Crier & Caravan Scout of the Southern Road",
+      "culture": "Tamil–Kannada · veteran caravan scout and road-crier",
+      "districtId": "kamalapura_gate",
+      "role": "specialist",
+      "visualStyle": {
+        "primaryColor": "#B08A5E",
+        "secondaryColor": "#B4513A",
+        "headwear": "turban wrapped against the sun with a brass bell tucked in",
+        "prop": "brass hand-bell, walking staff and a route map scratched on a palmyra leaf"
+      },
+      "greetingsByAct": {
+        "1": "Hear the crier—roads south are dusty but open and the Deccan caravans are still arguing at the border, so keep your ear to the bell, because news travels faster than bullocks.",
+        "2": "The road to Chandragiri is old and sure, for the Saluvas came north on it long before the Tuluva star rose, and caravans follow safe ground, not flags.",
+        "3": "From Talarigatta to Bhima's gate is a day's march if the toll men are sober, so when war levies hit the Raichur road the southern route is suddenly gold.",
+        "4": "The mud is wet and the southern caravans are leaving early—the rajyam has no lack of road, it has a lack of time, and I can read next month's prices in the sky."
+      },
+      "marketHints": [
+        "Pay him for a next-turn event warning and route note before you commit your carts.",
+        "When he warns the monsoon is early, sell perishable betel and buy storable rice or pepper before the rain hits.",
+        "The southern road skips Talarigatta's toll but also skips the Vitthala horse fair—choose your route by margin, not habit."
+      ],
+      "economicsQuote": "News travels faster than bullocks—which is why the man with the bell eats before the man with the cart.",
+      "trustHook": "Guild notices, road conditions and next-turn event previews unlock as you tip fairly and complete caravan deliveries; he vouches for you at the southern gate."
+    }
+  ],
+  "crowdArchetypes": [
+    {
+      "id": "pilgrim",
+      "name": "Pilgrim",
+      "description": "Village families and wandering devotees walking temple to temple with brass pots and folded offerings.",
+      "palette": {
+        "primaryColor": "#D98A2B",
+        "secondaryColor": "#EFE3C8",
+        "accentColor": "#8C3B2E"
+      },
+      "propTags": [
+        "brass water pot",
+        "rudraksha beads",
+        "palm-leaf offering"
+      ],
+      "walkingSpeedMultiplier": 0.8
+    },
+    {
+      "id": "bazaar_shopper",
+      "name": "Bazaar Shopper",
+      "description": "Local townsfolk comparing stalls, basket on hip and counting Jital under their breath.",
+      "palette": {
+        "primaryColor": "#D4A017",
+        "secondaryColor": "#24587A",
+        "accentColor": "#F3E9D2"
+      },
+      "propTags": [
+        "woven basket",
+        "cloth coin pouch",
+        "betel bundle"
+      ],
+      "walkingSpeedMultiplier": 1.0
+    },
+    {
+      "id": "head_porter",
+      "name": "Head Porter",
+      "description": "Barefoot laborers hauling rice sacks and spice bales between godowns and stall rows.",
+      "palette": {
+        "primaryColor": "#8C5A3C",
+        "secondaryColor": "#E8DCC8",
+        "accentColor": "#B4513A"
+      },
+      "propTags": [
+        "coiled turban pad",
+        "rice sack",
+        "shoulder yoke"
+      ],
+      "walkingSpeedMultiplier": 0.9
+    },
+    {
+      "id": "water_bearer",
+      "name": "Water Bearer",
+      "description": "Canal-and-tank carriers with brass pots balanced on the head or hip, always moving before the heat.",
+      "palette": {
+        "primaryColor": "#24587A",
+        "secondaryColor": "#B4513A",
+        "accentColor": "#EFE3C8"
+      },
+      "propTags": [
+        "brass kodam pot",
+        "copper lota",
+        "leather water bag"
+      ],
+      "walkingSpeedMultiplier": 1.05
+    },
+    {
+      "id": "tamil_weaver",
+      "name": "Tamil Weaver",
+      "description": "Coromandel weavers and dyers carrying folded bolts to the cloth brokers and indigo yards.",
+      "palette": {
+        "primaryColor": "#A63D2E",
+        "secondaryColor": "#2E4A62",
+        "accentColor": "#F5F0E4"
+      },
+      "propTags": [
+        "folded calico bolt",
+        "wooden shuttle",
+        "cloth measure"
+      ],
+      "walkingSpeedMultiplier": 0.95
+    },
+    {
+      "id": "arab_horse_groom",
+      "name": "Arab Horse Groom",
+      "description": "Gulf and Deccani grooms leading, brushing and calming expensive warhorses through the crowd.",
+      "palette": {
+        "primaryColor": "#1F6E6B",
+        "secondaryColor": "#D8C39A",
+        "accentColor": "#7A4B2A"
+      },
+      "propTags": [
+        "coir horse brush",
+        "lead rope",
+        "brass bit"
+      ],
+      "walkingSpeedMultiplier": 1.15
+    },
+    {
+      "id": "portuguese_sailor",
+      "name": "Portuguese Sailor",
+      "description": "Off-duty seamen from Goa ships, sunburnt and loud in a bazaar of many tongues.",
+      "palette": {
+        "primaryColor": "#1F3A5F",
+        "secondaryColor": "#B02A2A",
+        "accentColor": "#F4EFE2"
+      },
+      "propTags": [
+        "sailcloth bundle",
+        "tarred rope coil",
+        "sealed manifest tube"
+      ],
+      "walkingSpeedMultiplier": 1.0
+    },
+    {
+      "id": "temple_musician",
+      "name": "Temple Musician",
+      "description": "Drummers and wind players moving between shrines, weddings and processions in a haze of jasmine.",
+      "palette": {
+        "primaryColor": "#B23A48",
+        "secondaryColor": "#D9A441",
+        "accentColor": "#FFF8EC"
+      },
+      "propTags": [
+        "nagaswaram",
+        "mridangam drum",
+        "jasmine garland"
+      ],
+      "walkingSpeedMultiplier": 0.85
+    },
+    {
+      "id": "palace_guard",
+      "name": "Palace Guard",
+      "description": "Royal spearmen and gate watchmen patrolling in pairs, steel polished for the next festival review.",
+      "palette": {
+        "primaryColor": "#5B6165",
+        "secondaryColor": "#D9A441",
+        "accentColor": "#C9CED3"
+      },
+      "propTags": [
+        "tall spear",
+        "leather shield",
+        "royal armband"
+      ],
+      "walkingSpeedMultiplier": 1.1
+    },
+    {
+      "id": "caravan_drover",
+      "name": "Caravan Drover",
+      "description": "Dusty bullock drivers arriving with bells, ox goads and pack bundles from the Deccan road.",
+      "palette": {
+        "primaryColor": "#B08A5E",
+        "secondaryColor": "#7A5C3E",
+        "accentColor": "#35506B"
+      },
+      "propTags": [
+        "ox goad",
+        "bullock bell",
+        "pack bundle"
+      ],
+      "walkingSpeedMultiplier": 0.85
+    }
+  ],
+  "districtCrowdPlans": {
+    "hampi_bazaar": {
+      "targetCount": 22,
+      "archetypes": [
+        { "id": "pilgrim", "weight": 25 },
+        { "id": "bazaar_shopper", "weight": 20 },
+        { "id": "head_porter", "weight": 15 },
+        { "id": "water_bearer", "weight": 10 },
+        { "id": "temple_musician", "weight": 10 },
+        { "id": "tamil_weaver", "weight": 8 },
+        { "id": "palace_guard", "weight": 5 },
+        { "id": "caravan_drover", "weight": 7 }
+      ],
+      "bazaarBarks": [
+        "Hosa akki, fresh rice! Straight from the Krishna canal farms—two Jital the measure!",
+        "Ayyo, they say the Portuguese have taken Goa—does that make a horse dearer or cheaper?",
+        "Betel leaf, areca nut, lamp oil! All fresh, all cheap, come and see!",
+        "The new gopuram over Virupaksha will shine like the sun when the goldsmiths finish.",
+        "Mind your purse, brother—I saw a shaved Hana today that rang like tin."
+      ]
+    },
+    "krishna_farms": {
+      "targetCount": 14,
+      "archetypes": [
+        { "id": "water_bearer", "weight": 25 },
+        { "id": "bazaar_shopper", "weight": 20 },
+        { "id": "head_porter", "weight": 20 },
+        { "id": "temple_musician", "weight": 10 },
+        { "id": "pilgrim", "weight": 10 },
+        { "id": "tamil_weaver", "weight": 5 },
+        { "id": "caravan_drover", "weight": 10 }
+      ],
+      "bazaarBarks": [
+        "Open the sluice before noon, or the betel wilts and the paddy drinks dust!",
+        "The Balakrishna image came all the way from Udayagiri, and the new temple is nearly done.",
+        "Annayya, help me lift this basket and I will tell you what betel fetches in Pan Supari.",
+        "The pushkarani is still full after three dry days—that is why a canal is worth more than gold.",
+        "Harvest moon is coming; settle the advance and the cart leaves at dawn."
+      ]
+    },
+    "soolai_bazaar": {
+      "targetCount": 16,
+      "archetypes": [
+        { "id": "bazaar_shopper", "weight": 25 },
+        { "id": "temple_musician", "weight": 20 },
+        { "id": "pilgrim", "weight": 15 },
+        { "id": "head_porter", "weight": 10 },
+        { "id": "water_bearer", "weight": 5 },
+        { "id": "tamil_weaver", "weight": 10 },
+        { "id": "palace_guard", "weight": 5 },
+        { "id": "arab_horse_groom", "weight": 10 }
+      ],
+      "bazaarBarks": [
+        "Jasmine, jasmine! Fresh garlands for the evening salons!",
+        "The Italian merchant bought every casket of red coral on the street; he says Naples pays three times.",
+        "They say the court poets are composing a hundred verses for the new temple.",
+        "Veena strings and lamp oil—one must feed both the ears and the eyes.",
+        "Hush—the Raya's officers are listening for anyone who praises Raichur a little too loudly."
+      ]
+    },
+    "ferry_toll": {
+      "targetCount": 15,
+      "archetypes": [
+        { "id": "head_porter", "weight": 25 },
+        { "id": "caravan_drover", "weight": 20 },
+        { "id": "water_bearer", "weight": 15 },
+        { "id": "palace_guard", "weight": 10 },
+        { "id": "bazaar_shopper", "weight": 10 },
+        { "id": "arab_horse_groom", "weight": 10 },
+        { "id": "portuguese_sailor", "weight": 10 }
+      ],
+      "bazaarBarks": [
+        "Sunka! Keep the line moving—the toll chest does not close for latecomers.",
+        "Two Jital for the coracle crossing—and the goat pays extra!",
+        "Hold your horses, literally, until the toll is weighed.",
+        "The ferryman says the river is rising; if the monsoon comes early, the far bank stays far.",
+        "I hauled pepper all the way from Malabar and the gate took its bite before the city even saw it."
+      ]
+    },
+    "vitthala_bazaar": {
+      "targetCount": 18,
+      "archetypes": [
+        { "id": "arab_horse_groom", "weight": 20 },
+        { "id": "caravan_drover", "weight": 15 },
+        { "id": "bazaar_shopper", "weight": 15 },
+        { "id": "head_porter", "weight": 15 },
+        { "id": "portuguese_sailor", "weight": 15 },
+        { "id": "tamil_weaver", "weight": 5 },
+        { "id": "palace_guard", "weight": 5 },
+        { "id": "temple_musician", "weight": 5 },
+        { "id": "pilgrim", "weight": 5 }
+      ],
+      "bazaarBarks": [
+        "Blue-and-white from Malacca and silk from the Middle Kingdom! Sixteen Varaha the crate, and no, the merchant is not my cousin.",
+        "A good horse is a moving promise—check its teeth, its hoofs and the seller's face.",
+        "The Portuguese factor pays in Goa gold, while the gem row pays in oaths until the assayer speaks.",
+        "Fools argue over prices; wise men argue over weight and soundness.",
+        "In Hormuz the price is already three days old; here we make today's price with words."
+      ]
+    },
+    "pan_supari": {
+      "targetCount": 18,
+      "archetypes": [
+        { "id": "bazaar_shopper", "weight": 20 },
+        { "id": "head_porter", "weight": 15 },
+        { "id": "caravan_drover", "weight": 15 },
+        { "id": "arab_horse_groom", "weight": 10 },
+        { "id": "tamil_weaver", "weight": 15 },
+        { "id": "pilgrim", "weight": 10 },
+        { "id": "water_bearer", "weight": 5 },
+        { "id": "palace_guard", "weight": 5 },
+        { "id": "temple_musician", "weight": 5 }
+      ],
+      "bazaarBarks": [
+        "Cardamom from the hills and pepper from Malabar—smell it first, then tell me it is expensive!",
+        "Dye it red or dye it blue; white cloth earns only half.",
+        "Khwaja Mir Hasan can send your coin to Hormuz on a slip of paper, so bring your reputation with you.",
+        "The Persian broker says Bhatkal prices are rising; he says many things, all at a price.",
+        "Ayyavole, Manigramam, Nanadesi—old guild names still open old doors."
+      ]
+    },
+    "royal_centre": {
+      "targetCount": 14,
+      "archetypes": [
+        { "id": "palace_guard", "weight": 30 },
+        { "id": "temple_musician", "weight": 20 },
+        { "id": "pilgrim", "weight": 15 },
+        { "id": "bazaar_shopper", "weight": 10 },
+        { "id": "water_bearer", "weight": 10 },
+        { "id": "head_porter", "weight": 10 },
+        { "id": "arab_horse_groom", "weight": 5 }
+      ],
+      "bazaarBarks": [
+        "Make way for the Raya's stables! The Mahanavami review will be the grandest in a generation.",
+        "The stepped tank is brimming for the festival; the aqueduct runs all the way from the canal.",
+        "Peddana recites in the Audience Hall tonight—only those with a name may sit near the pillars.",
+        "The elephants need no crier to announce the procession.",
+        "Every king needs poets, soldiers and masons—and someone to count what all three cost."
+      ]
+    },
+    "kamalapura_gate": {
+      "targetCount": 12,
+      "archetypes": [
+        { "id": "caravan_drover", "weight": 30 },
+        { "id": "head_porter", "weight": 15 },
+        { "id": "bazaar_shopper", "weight": 15 },
+        { "id": "pilgrim", "weight": 15 },
+        { "id": "water_bearer", "weight": 10 },
+        { "id": "palace_guard", "weight": 10 },
+        { "id": "temple_musician", "weight": 5 }
+      ],
+      "bazaarBarks": [
+        "South road to Chandragiri! Depart by dawn if you want your bullocks and your temper intact.",
+        "The village tank is low, so sell your grain before the road turns to dust and heat.",
+        "Vajrakarur stones come this way, wrapped in cloth and guarded like a bride.",
+        "Tirupati? No—Chandragiri! Are you deaf or merely from the north?",
+        "Caravans that leave in the wet season arrive paying in wet grain, so let the sky settle first."
+      ]
+    }
+  },
+  "marketEvents": [
+    {
+      "id": "monsoon_floods_ghats",
+      "title": "Monsoon Floods on the Ghats",
+      "minAct": 1,
+      "seasonHint": "Jun–Aug (Southwest Monsoon)",
+      "headline": "The Ghat passes are drowning! West-coast caravans are stalled behind mudslides and the Tungabhadra has climbed her stone steps.",
+      "historicalNote": "The southwest monsoon shut the Ghat passes and west-coast ports most years, so Vijayanagara lived off stored grain while Goa and Bhatkal caravans waited out the rains.",
+      "priceMultipliers": {
+        "rice": 1.35,
+        "betel": 1.45,
+        "pepper": 1.45,
+        "cardamom": 1.4,
+        "cloth": 1.1,
+        "indigo": 1.1,
+        "copper": 1.2,
+        "coral": 1.3,
+        "porcelain": 1.25,
+        "saffron": 1.35,
+        "velvet": 1.3,
+        "pearls": 1.25,
+        "diamonds": 1.05,
+        "warhorse": 1.2
+      },
+      "districtId": "ferry_toll",
+      "economicConceptId": "diversification"
+    },
+    {
+      "id": "portuguese_armada_goa",
+      "title": "Portuguese Armada Arrives at Goa",
+      "minAct": 2,
+      "seasonHint": "Jan–Mar (Sailing season)",
+      "headline": "Sails off Goa! Afonso de Albuquerque's Portuguese armada has taken the port, and every Arabian horse and cask of coral aboard is now theirs to tax.",
+      "historicalNote": "Albuquerque captured Goa from Bijapur in 1510, giving Portugal a fortified west-coast base and a commanding grip on the horse and coral trades into the Deccan.",
+      "priceMultipliers": {
+        "warhorse": 1.35,
+        "coral": 1.25,
+        "copper": 1.35,
+        "velvet": 1.1,
+        "pepper": 1.15,
+        "cloth": 0.9,
+        "rice": 0.95,
+        "diamonds": 0.95
+      },
+      "districtId": "vitthala_bazaar",
+      "economicConceptId": "monopoly_preemption"
+    },
+    {
+      "id": "hormuz_warhorse_shipwreck",
+      "title": "Hormuz Warhorse Shipwreck",
+      "minAct": 1,
+      "seasonHint": "Jan–Mar (Sailing season)",
+      "headline": "Storm in the Gulf! A Hormuz horse transport has gone down with forty Arabian stallions—only three swam ashore, and horse prices have swum upward with them.",
+      "historicalNote": "Arabian and Persian warhorses came by sea from Hormuz to Goa and Bhatkal, and every voyage was a wager against storms, pirates and mortality for horse factors like Duarte Vaz.",
+      "priceMultipliers": {
+        "warhorse": 1.5,
+        "coral": 1.2,
+        "pearls": 1.15,
+        "copper": 1.1,
+        "pepper": 0.95,
+        "cloth": 0.95
+      },
+      "districtId": "vitthala_bazaar",
+      "economicConceptId": "diversification"
+    },
+    {
+      "id": "mahanavami_nine_nights",
+      "title": "Mahanavami Nine-Nights Festival",
+      "minAct": 1,
+      "seasonHint": "Sep–Oct",
+      "headline": "Drums on the Dibba! The nine nights of Mahanavami begin and the whole city is buying horses, velvet, betel and pearls for the great procession.",
+      "historicalNote": "Mahanavami was Vijayanagara's grandest royal ceremony, described by foreign visitors, when the Raya reviewed troops and elephants at the Mahanavami Dibba while nobles feasted and gave gifts.",
+      "priceMultipliers": {
+        "rice": 1.4,
+        "betel": 1.5,
+        "pepper": 1.15,
+        "cardamom": 1.2,
+        "cloth": 1.3,
+        "indigo": 1.15,
+        "copper": 1.1,
+        "coral": 1.2,
+        "porcelain": 1.2,
+        "saffron": 1.35,
+        "velvet": 1.55,
+        "pearls": 1.45,
+        "diamonds": 1.25,
+        "warhorse": 1.5
+      },
+      "districtId": "royal_centre",
+      "economicConceptId": "time_arbitrage"
+    },
+    {
+      "id": "udayagiri_victory_triumph",
+      "title": "Udayagiri Victory Triumph",
+      "minAct": 2,
+      "seasonHint": "Sep–Oct",
+      "headline": "Victory drums from Udayagiri! The Raya brings home the Balakrishna image and crowns his triumph with a newly consecrated Krishna Temple.",
+      "historicalNote": "Krishnadevaraya's Udayagiri campaign of 1512–14 brought the Balakrishna image to the Krishna Temple at Vijayanagara, consecrated in 1513.",
+      "priceMultipliers": {
+        "rice": 1.25,
+        "betel": 1.3,
+        "pepper": 1.1,
+        "cardamom": 1.15,
+        "cloth": 1.3,
+        "indigo": 1.15,
+        "copper": 1.15,
+        "coral": 1.25,
+        "porcelain": 1.2,
+        "saffron": 1.3,
+        "velvet": 1.35,
+        "pearls": 1.3,
+        "diamonds": 1.1,
+        "warhorse": 1.15
+      },
+      "districtId": "krishna_farms",
+      "economicConceptId": "derived_demand"
+    },
+    {
+      "id": "raichur_war_mobilization",
+      "title": "Raichur War Mobilization",
+      "minAct": 3,
+      "seasonHint": "Apr–May",
+      "headline": "War drums toward Raichur! The Raya calls up the nayakas, and every warhorse, rice cart and copper ingot is needed for the army.",
+      "historicalNote": "Krishnadevaraya campaigned against Bijapur at Raichur in 1520 and took the fortress, demanding remounts, grain, hardware and credit at short notice.",
+      "priceMultipliers": {
+        "rice": 1.45,
+        "betel": 1.1,
+        "pepper": 1.2,
+        "cardamom": 1.1,
+        "cloth": 1.25,
+        "indigo": 1.15,
+        "copper": 1.4,
+        "coral": 1.15,
+        "porcelain": 1.05,
+        "saffron": 1.1,
+        "velvet": 1.15,
+        "pearls": 1.1,
+        "diamonds": 1.25,
+        "warhorse": 1.55
+      },
+      "districtId": "royal_centre",
+      "economicConceptId": "derived_demand"
+    },
+    {
+      "id": "vijayanagara_gajapati_truce",
+      "title": "Vijayanagara-Gajapati Truce",
+      "minAct": 3,
+      "seasonHint": "Jan–Mar",
+      "headline": "Peace sealed with a marriage! The Gajapati of Odisha has made truce with the Raya, and the eastern roads are opening for traders.",
+      "historicalNote": "Krishnadevaraya concluded peace with the Gajapati dynasty of Odisha in 1518–19, sealed by a marriage alliance, reopening eastern trade after years of war.",
+      "priceMultipliers": {
+        "rice": 0.85,
+        "betel": 0.9,
+        "pepper": 0.9,
+        "cardamom": 0.9,
+        "cloth": 0.85,
+        "indigo": 0.85,
+        "copper": 0.9,
+        "coral": 0.95,
+        "porcelain": 0.85,
+        "saffron": 0.95,
+        "velvet": 0.95,
+        "pearls": 0.9,
+        "diamonds": 0.9,
+        "warhorse": 0.95
+      },
+      "districtId": "hampi_bazaar",
+      "economicConceptId": "comparative_advantage"
+    },
+    {
+      "id": "vajrakarur_diamond_strike",
+      "title": "Vajrakarur Diamond Strike",
+      "minAct": 2,
+      "seasonHint": "Nov–Dec",
+      "headline": "Diamond fever at Vajrakarur! A digger's pick has struck a fresh pipe of clear stones, and every gem broker in the bazaar has suddenly become very devout.",
+      "historicalNote": "Vajrakarur and the Krishna-valley diggings were known for Deccan diamonds, and a new strike could flood the market with rough stones before the crown claimed its pick.",
+      "priceMultipliers": {
+        "diamonds": 0.72,
+        "pearls": 0.95,
+        "coral": 1.05,
+        "copper": 1.1,
+        "rice": 1.05
+      },
+      "districtId": "kamalapura_gate",
+      "economicConceptId": "liquidity_vs_solvency"
+    },
+    {
+      "id": "malacca_junk_pulicat",
+      "title": "Malacca Junk Docked at Pulicat",
+      "minAct": 2,
+      "seasonHint": "Jan–Mar",
+      "headline": "A great junk from Malacca lies at Pulicat! Blue-and-white porcelain, China silk and enough pepper to make the whole Coromandel road hum.",
+      "historicalNote": "Even after Portugal seized Malacca in 1511, Chinese porcelain and silk kept reaching Coromandel ports such as Pulicat and Masulipatnam aboard Asian junks and country traders.",
+      "priceMultipliers": {
+        "porcelain": 0.72,
+        "cloth": 0.88,
+        "indigo": 0.9,
+        "pepper": 0.9,
+        "cardamom": 0.95,
+        "copper": 0.95,
+        "velvet": 0.95
+      },
+      "districtId": "vitthala_bazaar",
+      "economicConceptId": "comparative_advantage"
+    },
+    {
+      "id": "bijapur_border_skirmish",
+      "title": "Bijapur Border Skirmish",
+      "minAct": 1,
+      "seasonHint": "Nov–Dec",
+      "headline": "Horsemen across the Raichur doab! Bijapur's scouts have skirmished with the Raya's border guards and the northern road is no longer a polite place to carry goods.",
+      "historicalNote": "Vijayanagara and Bijapur contested the Raichur doab for decades, so border skirmishes made northern caravans risky and drove up prices for horses and war stores.",
+      "priceMultipliers": {
+        "rice": 1.2,
+        "betel": 1.05,
+        "pepper": 1.1,
+        "cardamom": 1.05,
+        "cloth": 1.15,
+        "indigo": 1.05,
+        "copper": 1.25,
+        "coral": 1.15,
+        "porcelain": 1.05,
+        "saffron": 1.05,
+        "velvet": 1.1,
+        "pearls": 1.05,
+        "diamonds": 1.1,
+        "warhorse": 1.4
+      },
+      "districtId": "pan_supari",
+      "economicConceptId": "diversification"
+    },
+    {
+      "id": "clipped_coin_panic",
+      "title": "Clipped-Coin Panic in the Bazaar",
+      "minAct": 1,
+      "seasonHint": "Any season",
+      "headline": "False weight in the bazaar! Shaved Hana and leaded Jital are changing hands, and merchants are biting every coin before they take it.",
+      "historicalNote": "Vijayanagara's gold Varaha, Hana and copper Jital were prized for purity, yet shaving and counterfeiting were constant risks in a cash-heavy bazaar where assayers and touchstones guarded trust.",
+      "priceMultipliers": {
+        "rice": 1.15,
+        "betel": 1.15,
+        "pepper": 1.1,
+        "cardamom": 1.1,
+        "cloth": 1.15,
+        "indigo": 1.1,
+        "copper": 1.2,
+        "coral": 1.05,
+        "porcelain": 1.1,
+        "saffron": 1.1,
+        "velvet": 1.1,
+        "pearls": 1.05,
+        "diamonds": 1.1,
+        "warhorse": 1.1
+      },
+      "districtId": "hampi_bazaar",
+      "economicConceptId": "social_capital"
+    },
+    {
+      "id": "royal_aqueduct_repair_levy",
+      "title": "Royal Aqueduct Repair Levy",
+      "minAct": 2,
+      "seasonHint": "Apr–May",
+      "headline": "By order of the Raya! The stone aqueducts and stepped tanks are to be repaired, paid for by a levy on trade and a great appetite for copper.",
+      "historicalNote": "Vijayanagara's tanks and stone aqueducts were vital civic infrastructure, funded by rulers and donors to keep water flowing to the royal centre and the city's gardens and canals.",
+      "priceMultipliers": {
+        "rice": 1.12,
+        "betel": 1.05,
+        "pepper": 1.05,
+        "cardamom": 1.05,
+        "cloth": 1.1,
+        "indigo": 1.05,
+        "copper": 1.4,
+        "coral": 1.05,
+        "porcelain": 1.08,
+        "saffron": 1.05,
+        "velvet": 1.08,
+        "pearls": 1.05,
+        "diamonds": 1.05,
+        "warhorse": 1.05
+      },
+      "districtId": "royal_centre",
+      "economicConceptId": "public_goods_provision"
+    },
+    {
+      "id": "venetian_galley_spice_surge",
+      "title": "Venetian Galley Spice Surge",
+      "minAct": 1,
+      "seasonHint": "Apr–Sep",
+      "headline": "Word from Cairo and Venice! The Venetian galleys are paying fancy prices for Malabar pepper and cardamom, and every spice sack in the bazaar is suddenly in demand.",
+      "historicalNote": "Venice's annual galley convoys to Alexandria and Beirut kept Mediterranean demand for Indian pepper and spices high even after Portugal opened the Cape route in 1498.",
+      "priceMultipliers": {
+        "pepper": 1.4,
+        "cardamom": 1.35,
+        "cloth": 1.1,
+        "indigo": 1.1,
+        "coral": 1.1,
+        "saffron": 1.05
+      },
+      "districtId": "soolai_bazaar",
+      "economicConceptId": "spatial_arbitrage"
+    },
+    {
+      "id": "bumper_canal_rice_harvest",
+      "title": "Bumper Canal Rice Harvest",
+      "minAct": 1,
+      "seasonHint": "Nov–Dec (Harvest)",
+      "headline": "Granaries overflow! The Tungabhadra canals have fed a bumper harvest, and rice cart after rice cart rolls into Krishna Bazaar.",
+      "historicalNote": "Vijayanagara's canal irrigation from the Tungabhadra fed the capital's rice supply, so a good monsoon meant brimming granaries and cheap grain across the city.",
+      "priceMultipliers": {
+        "rice": 0.68,
+        "betel": 0.8,
+        "pepper": 0.95,
+        "cardamom": 0.95,
+        "cloth": 0.92,
+        "indigo": 0.92,
+        "copper": 0.95
+      },
+      "districtId": "krishna_farms",
+      "economicConceptId": "time_arbitrage"
+    },
+    {
+      "id": "unseasonal_heatwave_spoilage",
+      "title": "Unseasonal Heatwave Spoilage",
+      "minAct": 1,
+      "seasonHint": "Apr–May (Dry heat)",
+      "headline": "The wind is a furnace! A dry heat has spoiled betel baskets and flowers across the valley, and perishables are wilting before the buyer's eyes.",
+      "historicalNote": "The hot dry weeks before the southwest monsoon could be brutal on the Deccan plateau, and without daily watering and shade, perishable produce such as betel leaf spoiled quickly.",
+      "priceMultipliers": {
+        "rice": 1.12,
+        "betel": 1.5,
+        "cardamom": 1.15,
+        "cloth": 1.05,
+        "indigo": 1.05,
+        "copper": 1.05,
+        "saffron": 1.1
+      },
+      "districtId": "soolai_bazaar",
+      "economicConceptId": "carrying_cost"
+    },
+    {
+      "id": "guild_credit_squeeze",
+      "title": "Guild Credit Squeeze (Hundi Freeze)",
+      "minAct": 2,
+      "seasonHint": "Any season",
+      "headline": "A hundi has bounced in the bazaar! The Ayyavole elders have frozen new drafts until the ledger is settled, and credit is tightening like a monsoon rope.",
+      "historicalNote": "South Indian merchant guilds such as the Ayyavole Five Hundred had long enforced contracts through reputation and mutual credit, so a dishonoured hundi could freeze trust across an entire trading network.",
+      "priceMultipliers": {
+        "rice": 0.94,
+        "betel": 0.82,
+        "pepper": 0.9,
+        "cardamom": 0.9,
+        "cloth": 0.86,
+        "indigo": 0.88,
+        "copper": 0.92,
+        "coral": 0.84,
+        "porcelain": 0.86,
+        "saffron": 0.86,
+        "velvet": 0.82,
+        "pearls": 0.84,
+        "diamonds": 0.8,
+        "warhorse": 0.85
+      },
+      "districtId": "pan_supari",
+      "economicConceptId": "leverage_spiral"
+    },
+    {
+      "id": "deccan_carpet_caravan",
+      "title": "Deccan Carpet Caravan",
+      "minAct": 2,
+      "seasonHint": "Nov–Dec",
+      "headline": "A caravan from the Deccan has arrived with woven carpets, brocade and Persian dyes, and the Soolai salons are already haggling over every roll.",
+      "historicalNote": "Caravans from the Deccan sultanates and the Persian trade brought carpets, brocades and Persianate luxuries to Vijayanagara, paid for in rice, cloth, gems and coin.",
+      "priceMultipliers": {
+        "velvet": 0.82,
+        "saffron": 0.85,
+        "cloth": 0.9,
+        "porcelain": 0.92,
+        "coral": 0.92,
+        "diamonds": 0.95,
+        "pearls": 0.95,
+        "pepper": 0.95,
+        "cardamom": 0.95,
+        "indigo": 0.95,
+        "rice": 1.05,
+        "betel": 1.05
+      },
+      "districtId": "pan_supari",
+      "economicConceptId": "comparative_advantage"
+    },
+    {
+      "id": "temple_car_festival_rathotsava",
+      "title": "Temple Car Festival (Rathotsava)",
+      "minAct": 1,
+      "seasonHint": "Feb–Mar",
+      "headline": "Pull, pull! The great wooden temple car rolls through the bazaars, and a hundred thousand feet want rice, betel, cloth and lamps.",
+      "historicalNote": "Rathotsava car festivals drew vast crowds to Vijayanagara's temples, filling the bazaars around Virupaksha, Krishna and Vitthala with pilgrims, musicians and traders.",
+      "priceMultipliers": {
+        "rice": 1.35,
+        "betel": 1.4,
+        "pepper": 1.15,
+        "cardamom": 1.2,
+        "cloth": 1.3,
+        "indigo": 1.15,
+        "copper": 1.15,
+        "coral": 1.2,
+        "porcelain": 1.15,
+        "saffron": 1.3,
+        "velvet": 1.2,
+        "pearls": 1.25,
+        "diamonds": 1.1,
+        "warhorse": 1.1
+      },
+      "districtId": "hampi_bazaar",
+      "economicConceptId": "time_arbitrage"
+    },
+    {
+      "id": "portuguese_cartaz_crackdown",
+      "title": "Portuguese Cartaz Permit Crackdown",
+      "minAct": 2,
+      "seasonHint": "Jan–Mar",
+      "headline": "No cartaz, no cargo! Portuguese patrols are stopping ships without a signed pass, and west-coast goods are arriving late and dear.",
+      "historicalNote": "Portugal required Asian vessels in the Arabian Sea to carry a cartaz permit and pay duties at fortified ports such as Goa and Cannanore, reshaping but never eliminating Indian Ocean trade.",
+      "priceMultipliers": {
+        "rice": 1.05,
+        "betel": 1.08,
+        "pepper": 1.4,
+        "cardamom": 1.35,
+        "cloth": 1.2,
+        "indigo": 1.1,
+        "copper": 1.25,
+        "coral": 1.3,
+        "porcelain": 0.95,
+        "saffron": 1.2,
+        "velvet": 1.25,
+        "pearls": 1.2,
+        "diamonds": 1.05,
+        "warhorse": 1.35
+      },
+      "districtId": "ferry_toll",
+      "economicConceptId": "monopoly_preemption"
+    },
+    {
+      "id": "rumor_counterfeit_porcelain",
+      "title": "Rumor of a Counterfeit Porcelain Shipment",
+      "minAct": 3,
+      "seasonHint": "Any season",
+      "headline": "Beware the blue that lies! Word is a crate of imitation Ming porcelain is being sold as royal ware, and every dealer is suddenly vouching for his own honesty.",
+      "historicalNote": "Chinese blue-and-white porcelain was prized and widely imitated in the Islamic world and beyond, so distant buyers depended on trusted factors and appraisers to tell true Ming ware from a clever copy.",
+      "priceMultipliers": {
+        "porcelain": 0.78,
+        "velvet": 1.08,
+        "pearls": 1.06,
+        "coral": 1.05,
+        "saffron": 1.04,
+        "cloth": 1.04
+      },
+      "districtId": "vitthala_bazaar",
+      "economicConceptId": "asymmetric_information"
+    }
+  ],
+  "ledgerInsights": [
+    {
+      "id": "spatial_arbitrage",
+      "title": "Carry Value Across the Valley",
+      "triggerCondition": "Sell a good in a district where its price is higher than where you bought it.",
+      "shortLesson": "The same sack of pepper is worth 0.85× at the Ferry and 1.25× at Vitthala because moving goods across hills costs effort and risk. In a free market, profit is not trickery; it is the reward for carrying value from where it is cheap to where it is wanted.",
+      "modernParallel": "A distributor who moves goods from low-cost factories to distant retailers earns its margin by solving logistics and risk, not by fooling buyers."
+    },
+    {
+      "id": "liquidity_vs_solvency",
+      "title": "Rich on Paper, Broke at the Gate",
+      "triggerCondition": "Hold more than 70% of your wealth in unsold inventory when a toll, loan or supplier must be paid.",
+      "shortLesson": "A casket of diamonds can make you rich on paper while an empty purse fails a 3-Jital toll at Talarigatta. Solvency is owning valuable things; liquidity is owning them in the form your next obligation demands.",
+      "modernParallel": "Profitable companies can fail when inventory or receivables tie up cash that payroll and lenders demand in coin."
+    },
+    {
+      "id": "leverage_spiral",
+      "title": "Borrowing Against Tomorrow",
+      "triggerCondition": "Take a second loan before repaying the first, or roll over a loan instead of settling it.",
+      "shortLesson": "Credit built the great merchant houses of Pampapura, but every rolled-over loan adds tomorrow's obligation to today's risk. Leverage magnifies gains and mistakes alike, and a single bad season can hand your stall to the creditor.",
+      "modernParallel": "Margin borrowing and stacked debt magnify returns in good times and force ruinous liquidation in bad ones."
+    },
+    {
+      "id": "comparative_advantage",
+      "title": "Buy What a Region Does Best",
+      "triggerCondition": "Buy goods where they are produced cheaply and resell them where they are scarce.",
+      "shortLesson": "The Hampi valley cannot grow Malabar pepper or fire Ming porcelain, yet its canal farms feed the capital and its weavers clothe half the south. Trade enriches both sides when each region sells what it makes at lowest cost and buys the rest.",
+      "modernParallel": "Individuals, companies and nations grow richer by specializing in their strongest work and trading for what others produce more efficiently."
+    },
+    {
+      "id": "monopoly_preemption",
+      "title": "The Crown's First Refusal",
+      "triggerCondition": "Offer a warhorse to the Royal Stables or sell around the Raya's right of first refusal.",
+      "shortLesson": "The Raya's stables get first offer on every warhorse, and the crown claims oversized diamonds because a monopoly buyer can set terms without haggling. Preemption is market power written as law: it protects the crown's supply while shrinking the surplus an honest trader can keep.",
+      "modernParallel": "Single-payer buyers, exclusive government contracts and dominant platforms can dictate prices to suppliers no matter how good the goods are."
+    },
+    {
+      "id": "carrying_cost",
+      "title": "Storage Eats Profit",
+      "triggerCondition": "Hold perishable stock for a turn without warehousing, or sell late into spoilage.",
+      "shortLesson": "Betel leaf loses a quarter of its value every turn it sits unsold, while pepper and coral wait patiently for a better price. Every good carries the cost of spoilage, rent and tied-up coin, so waiting for a higher price can leave you poorer than selling today.",
+      "modernParallel": "Storage, spoilage and opportunity costs are why modern grocers and electronics makers discount aging inventory aggressively."
+    },
+    {
+      "id": "asymmetric_information",
+      "title": "Tap the Bowl, Not the Seller",
+      "triggerCondition": "Buy porcelain, saffron or gems without an assay, then resell after the flaw is exposed.",
+      "shortLesson": "A convincing porcelain copy and a true Ming bowl look the same in a dim stall, so the seller always knows more than the buyer. An independent assay or a trusted broker narrows that gap, because reputation is the market's cheapest lie-detector.",
+      "modernParallel": "Audits, certifications, escrow and online reviews exist because trade stalls when one party knows far more than the other."
+    },
+    {
+      "id": "social_capital",
+      "title": "Maryada Is Collateral",
+      "triggerCondition": "Repay a loan early, honour a clause when the market turns against you, or keep a fair-weight promise.",
+      "shortLesson": "In Pampapura a handshake carries credit only as far as a merchant's Maryada, and a dishonoured hundi is known before the next caravan arrives. Honest dealing costs a few Jital today and buys cheaper credit, loyal buyers and help in a crisis.",
+      "modernParallel": "Credit scores, business ratings and trusted brands are modern Maryada: reputation is spendable capital that takes years to build and one betrayal to destroy."
+    },
+    {
+      "id": "diversification",
+      "title": "Never Put the Whole Monsoon in One Boat",
+      "triggerCondition": "Concentrate more than half your inventory or advances in one commodity, route or caravan.",
+      "shortLesson": "One monsoon, one shipwreck or one hostile patrol can sink a cargo and a merchant house with it. Spreading coin across goods, districts and routes does not abolish risk, but it keeps a single bad season from ending your whole enterprise.",
+      "modernParallel": "Investors and firms diversify across assets, products and regions so one failure cannot wipe out the entire enterprise."
+    },
+    {
+      "id": "derived_demand",
+      "title": "Copper Is Wanted Because Makers Need It",
+      "triggerCondition": "Watch how copper, cloth or indigo prices respond when the court, army or festivals increase spending.",
+      "shortLesson": "Copper arrives from Goa and Bhatkal, yet it is demanded in Hampi because mints need coin, temples need bells and smiths need pots. The worth of most goods comes from what others can make and sell with them, so follow the end of the chain, not just the stall.",
+      "modernParallel": "Suppliers of components, materials and logistics are priced by the demand for the final products they help create."
+    },
+    {
+      "id": "time_arbitrage",
+      "title": "Harvest Cheap, Festival Dear",
+      "triggerCondition": "Buy rice or betel at harvest and sell during Mahanavami, Rathotsava or a royal triumph.",
+      "shortLesson": "Rice is cheapest after the canal harvest and climbs when Mahanavami fills every kitchen and festival crowd in the city. Seasonality is a readable price signal, but profit still goes to whoever has spare coin and storage capacity while others must sell.",
+      "modernParallel": "Commodity futures, seasonal inventory planning and dynamic pricing all profit from anticipating predictable shifts in supply and demand across the calendar."
+    },
+    {
+      "id": "public_goods_provision",
+      "title": "Wealth Becomes a Public Sentence",
+      "triggerCondition": "Endow a temple lamp, tank or feeding hall and raise Seva alongside high Maryada.",
+      "shortLesson": "Hampi's merchants funded tanks, temple lamps and feeding halls not only from piety, but because thriving markets need water, safety and trust that no single stall can provide alone. Wealth spent on shared institutions is both a civic gift and a moat, since a prosperous, respected city makes every stall in it worth more.",
+      "modernParallel": "Businesses that invest in infrastructure, schools, standards and public trust—from medieval guilds to modern foundations—build the conditions their own profits depend on."
+    }
+  ]
+}

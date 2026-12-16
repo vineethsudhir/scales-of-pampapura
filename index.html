@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Scales of Pampapura</title>
+    <meta name="description" content="Start from nothing in 1505 Pampapura. Master labour, trade, credit, and risk across Vijayanagara." />
+    <meta name="theme-color" content="#2a1d18" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Pampapura" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1d18; touch-action: none; }
+    </style>
+  </head>
+  <body>
+    <div id="app-shell">
+      <div id="screen-frame">
+        <canvas id="view"></canvas>
+        <div id="ui"></div>
+      </div>
+      <div id="handheld-deck" aria-label="Handheld controls">
+        <div class="hh-top-strip">
+          <span class="hh-led"></span>
+          <span class="hh-brand">SCALES OF PAMPAPURA · 1509</span>
+          <button class="hh-mini-btn" data-hh="handheld-exit" title="Switch to Fullscreen">FULL</button>
+        </div>
+        <div class="hh-main-row">
+          <div class="hh-dpad" id="hh-dpad">
+            <button class="hh-d hh-up" data-dir="up" aria-label="Up">▲</button>
+            <button class="hh-d hh-left" data-dir="left" aria-label="Left">◀</button>
+            <div class="hh-d-center"></div>
+            <button class="hh-d hh-right" data-dir="right" aria-label="Right">▶</button>
+            <button class="hh-d hh-down" data-dir="down" aria-label="Down">▼</button>
+          </div>
+          <div class="hh-ab-group">
+            <div class="hh-ab-wrap">
+              <button class="hh-round hh-b" data-hh="b">B</button>
+              <span class="hh-ab-lbl">TRADE / BACK</span>
+            </div>
+            <div class="hh-ab-wrap hh-a-lift">
+              <button class="hh-round hh-a" data-hh="a">A</button>
+              <span class="hh-ab-lbl">ACT / INSPECT</span>
+            </div>
+          </div>
+        </div>
+        <div class="hh-bottom-row">
+          <button class="hh-pill" data-hh="select">MAP</button>
+          <button class="hh-pill" data-hh="work">WORK</button>
+          <button class="hh-pill" data-hh="start">LEDGER</button>
+          <button class="hh-pill" data-hh="endday">SLEEP</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CATALOG } from '../src/models/catalog.ts';
+import type { ModelMeta } from '../src/models/types.ts';
+import { BARRIERS, BARRIER_T, DISTRICTS, PLACES, PORTALS, RIVER_Z, WORLD } from '../src/world/layout.ts';
+import { RING } from '../src/sim/data.ts';
+
+interface R { id: string; x0: number; x1: number; z0: number; z1: number }
+const rect = (id: string, px: number, pz: number, ry: number, c: { x: number; z: number; w: number; d: number }): R => {
+  const cs = Math.cos(ry), sn = Math.sin(ry);
+  const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
+    const x = c.x + (i! * c.w) / 2, z = c.z + (j! * c.d) / 2;
+    return [px + x * cs + z * sn, pz - x * sn + z * cs];
+  });
+  const xs = pts.map((p) => p[0]!), zs = pts.map((p) => p[1]!);
+  return { id, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+};
+const meta = (id: string) => (CATALOG as Record<string, ModelMeta>)[id]!;
+
+test('footprints do not overlap (ridges may)', () => {
+  const rs = PLACES.filter((p) => p.m !== 'boulder_ridge').map((p) => rect(`${p.m}@${p.x},${p.z}`, p.x, p.z, p.ry ?? 0, { x: 0, z: 0, w: meta(p.m).w, d: meta(p.m).d }));
+  const hits: string[] = [];
+  rs.forEach((a, i) => rs.slice(i + 1).forEach((b) => {
+    if (a.x0 < b.x1 - 0.01 && b.x0 < a.x1 - 0.01 && a.z0 < b.z1 - 0.01 && b.z0 < a.z1 - 0.01) hits.push(`${a.id} x ${b.id}`);
+  }));
+  assert.deepEqual(hits, []);
+});
+
+const T = BARRIER_T / 2;
+const barriers: R[] = BARRIERS.map(({ line: [x0, z0, x1, z1] }) => x0 === x1
+  ? { id: 'barrier', x0: x0 - T, x1: x1 + T, z0, z1 } : { id: 'barrier', x0, x1, z0: z0 - T, z1: z1 + T });
+const solids = [...barriers, ...PLACES.flatMap((p) => meta(p.m).colliders.map((c) => rect(p.m, p.x, p.z, p.ry ?? 0, c)))];
+const key = (x: number, z: number) => `${x},${z}`;
+/** Flood fill for a player of radius 0.4 on a 0.5 grid. */
+function reach(start: readonly [number, number], extra: R[] = []): Set<string> {
+  const r = 0.4, step = 0.5, all = [...solids, ...extra];
+  const blocked = (x: number, z: number) => x < WORLD.minX || x > WORLD.maxX || z < RIVER_Z || z > WORLD.maxZ ||
+    all.some((s) => x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r);
+  const seen = new Set([key(...start)]), queue: [number, number][] = [[...start]];
+  while (queue.length) {
+    const [x, z] = queue.pop()!;
+    for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step]] as const) {
+      const k = key(x + dx, z + dz);
+      if (!seen.has(k) && !blocked(x + dx, z + dz)) { seen.add(k); queue.push([x + dx, z + dz]); }
+    }
+  }
+  return seen;
+}
+
+test('barriers stay clear of models', () => {
+  const hits = PLACES.filter((p) => p.m !== 'boulder_ridge').flatMap((p) => {
+    const a = rect(p.m, p.x, p.z, p.ry ?? 0, { x: 0, z: 0, w: meta(p.m).w, d: meta(p.m).d });
+    return barriers.filter((b) => a.x0 < b.x1 - 0.01 && b.x0 < a.x1 - 0.01 && a.z0 < b.z1 - 0.01 && b.z0 < a.z1 - 0.01).map((b) => `${a.id} x ${b.x0},${b.z0}`);
+  });
+  assert.deepEqual(hits, []);
+});
+
+test('every spawn, shop front and gate is reachable on foot', () => {
+  const seen = reach(DISTRICTS[0]!.spawn), missing: string[] = [];
+  for (const d of DISTRICTS) if (!seen.has(key(...d.spawn))) missing.push(`spawn ${d.id}`);
+  for (const p of PLACES) if (/^(stall_|npc_|guild_hall)/.test(p.m)) {
+    const f = meta(p.m).d / 2 + 1, ry = p.ry ?? 0;
+    const x = Math.round((p.x + Math.sin(ry) * f) * 2) / 2, z = Math.round((p.z + Math.cos(ry) * f) * 2) / 2;
+    if (!seen.has(key(x, z))) missing.push(`${p.m} front ${x},${z}`);
+  }
+  for (const p of PORTALS) if (!seen.has(key(p.x, p.z))) missing.push(`portal ${p.x},${p.z}`);
+  assert.deepEqual(missing, []);
+});
+
+test('districts are sealed: portals are the only way through', () => {
+  const closed: R[] = PORTALS.map((p) => p.axis === 'x'
+    ? { id: 'portal', x0: p.x - 0.5, x1: p.x + 0.5, z0: p.z - p.half, z1: p.z + p.half }
+    : { id: 'portal', x0: p.x - p.half, x1: p.x + p.half, z0: p.z - 0.5, z1: p.z + 0.5 });
+  const leaks = DISTRICTS.flatMap((a) => {
+    const seen = reach(a.spawn, closed);
+    return DISTRICTS.filter((b) => b !== a && seen.has(key(...b.spawn))).map((b) => `${a.id} -> ${b.id}`);
+  });
+  assert.deepEqual(leaks, []);
+});

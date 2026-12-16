@@ -1,0 +1,24 @@
+{
+  "name": "scales-of-pampapura",
+  "description": "A 3D diorama trading & economics RPG set in 16th-century Vijayanagara (Hampi). Offline-first PWA.",
+  "license": "MIT",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "balance": "node tools/balance.ts",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check": "npm run build && npm test"
+  },
+  "dependencies": { "three": "0.187.0" },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@types/three": "0.187.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.4"
+  }
+}

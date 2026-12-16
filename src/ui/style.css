@@ -1,0 +1,700 @@
+:root {
+  --ink: #241711;
+  --ink-soft: #593f30;
+  --parchment: #f7ecd2;
+  --parchment-deep: #ead6ab;
+  --sandstone: #c79a63;
+  --ochre: #d89b32;
+  --gold: #f5c542;
+  --vermilion: #c93b26;
+  --verdigris: #2d7f74;
+  --indigo: #2c3d82;
+  --border: #3a2419;
+  --shadow: rgba(24, 13, 8, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+body {
+  font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.ht-panel {
+  pointer-events: auto;
+  background: var(--parchment);
+  border: 3px solid var(--border);
+  box-shadow: 0 0 0 2px var(--sandstone) inset, 4px 4px 0 var(--shadow);
+  color: var(--ink);
+}
+
+.ht-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  background: var(--parchment-deep);
+  color: var(--ink);
+  border: 2px solid var(--border);
+  box-shadow: 2px 2px 0 var(--border);
+  padding: 6px 10px;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  min-height: 34px;
+  transition: transform 0.06s ease, background 0.1s ease;
+}
+
+.ht-btn:hover:not(:disabled) {
+  background: var(--gold);
+}
+
+.ht-btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--border);
+}
+
+.ht-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ht-btn-primary {
+  background: var(--ochre);
+  color: #1c100a;
+}
+
+.ht-btn-danger {
+  background: var(--vermilion);
+  color: #fff6e8;
+}
+
+.ht-btn-good {
+  background: var(--verdigris);
+  color: #fff8eb;
+}
+
+/* ---------- Top HUD ---------- */
+.ht-hud-top {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.ht-hud-card {
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 48%;
+}
+
+.ht-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ht-title-tag {
+  font-weight: 800;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ht-sub {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.ht-pips {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.ht-pip {
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--border);
+  background: var(--parchment-deep);
+}
+
+.ht-pip.on {
+  background: var(--gold);
+}
+
+.ht-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 2px solid var(--border);
+  background: var(--parchment-deep);
+}
+
+.ht-badge-warn {
+  background: var(--vermilion);
+  color: #fff8eb;
+}
+
+.ht-badge-goal {
+  background: var(--indigo);
+  color: #fff8eb;
+}
+
+.ht-badge-good {
+  background: var(--verdigris);
+  color: #fff8eb;
+}
+
+/* ---------- Bottom Dock & Prompts ---------- */
+.ht-hud-bottom {
+  position: fixed;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.ht-bark {
+  pointer-events: none;
+  background: rgba(36, 23, 17, 0.84);
+  color: #f7ecd2;
+  border: 2px solid var(--sandstone);
+  padding: 4px 10px;
+  font-size: 12px;
+  font-style: italic;
+  max-width: 520px;
+  text-align: center;
+}
+
+.ht-prompt {
+  pointer-events: auto;
+  cursor: pointer;
+  background: var(--gold);
+  border: 3px solid var(--border);
+  box-shadow: 3px 3px 0 var(--shadow);
+  padding: 7px 14px;
+  font-weight: 800;
+  font-size: 13px;
+  animation: ht-bob 1.2s ease-in-out infinite;
+}
+
+@keyframes ht-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.ht-actionbar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.ht-toast {
+  position: fixed;
+  top: 94px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 7px 14px;
+  background: var(--ink);
+  color: var(--gold);
+  border: 2px solid var(--gold);
+  font-weight: 700;
+  font-size: 12px;
+  pointer-events: none;
+  box-shadow: 3px 3px 0 var(--shadow);
+  text-align: center;
+  max-width: 90%;
+}
+
+/* ---------- Overlays & Modals ---------- */
+.ht-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 14, 9, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  pointer-events: auto;
+  z-index: 25;
+}
+
+.ht-modal {
+  width: min(640px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ht-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid var(--border);
+  padding-bottom: 6px;
+  gap: 8px;
+}
+
+.ht-modal-title {
+  font-weight: 800;
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- Pokemon-style Bottom Dialogue ---------- */
+.ht-dialogue-wrap {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 16px));
+  z-index: 30;
+  pointer-events: auto;
+}
+
+.ht-dialogue {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ht-quote {
+  font-style: italic;
+  color: var(--ink-soft);
+  border-left: 3px solid var(--ochre);
+  padding-left: 8px;
+  font-size: 12px;
+}
+
+/* ---------- Trade Table ---------- */
+.ht-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.ht-table th, .ht-table td {
+  border-bottom: 1px solid var(--sandstone);
+  padding: 6px 4px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ht-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.ht-price-low { color: #1d6f42; font-weight: 800; }
+.ht-price-high { color: var(--vermilion); font-weight: 800; }
+
+/* ---------- Title Screen over Live Museum Table ---------- */
+.ht-title-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 14px;
+  pointer-events: none;
+  z-index: 20;
+  background: radial-gradient(circle at center, rgba(24, 14, 9, 0.08) 30%, rgba(24, 14, 9, 0.62) 100%);
+}
+
+.ht-title-banner {
+  padding: 14px 22px;
+  text-align: center;
+  max-width: 560px;
+}
+
+.ht-title-banner h1 {
+  margin: 0;
+  font-size: clamp(22px, 4vw, 34px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.ht-title-card {
+  padding: 12px 16px;
+  max-width: 480px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.ht-input {
+  border: 2px solid var(--border);
+  background: #fff9ec;
+  padding: 5px 8px;
+  font-weight: 700;
+  width: 110px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* ---------- Museum Map Overlay ---------- */
+.ht-map-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px;
+}
+
+.ht-map-grid {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+  max-width: 740px;
+  width: 100%;
+  margin: auto auto 6px;
+}
+
+.ht-map-node {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.ht-map-node.current {
+  border-color: var(--vermilion);
+  background: #fff5d9;
+}
+
+.ht-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.ht-box {
+  border: 2px solid var(--border);
+  background: var(--parchment-deep);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* ---------- Compact 480x480 embed & Mobile ---------- */
+@media (max-width: 540px) {
+  body { font-size: 12px; }
+  .ht-hud-card { padding: 5px 7px; }
+  .ht-title-tag { font-size: 11px; }
+  .ht-btn { padding: 5px 7px; font-size: 11px; min-height: 36px; }
+  .ht-modal { padding: 10px; }
+  .ht-table td:first-child .ht-sub { display: none; }
+}
+
+/* ---------- Shell & GameBoy Handheld Emulator Layout ---------- */
+#app-shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #2a1d18;
+}
+
+#screen-frame {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+#view {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Keep HUD & overlays anchored inside #screen-frame instead of viewport so Handheld Mode clips cleanly! */
+#screen-frame .ht-hud-top,
+#screen-frame .ht-hud-bottom,
+#screen-frame .ht-toast,
+#screen-frame .ht-backdrop,
+#screen-frame .ht-dialogue-wrap,
+#screen-frame .ht-title-overlay,
+#screen-frame .ht-map-overlay {
+  position: absolute;
+}
+
+#handheld-deck {
+  display: none;
+  flex: 0 0 auto;
+  background: linear-gradient(180deg, #c69a63 0%, #a87b47 100%);
+  border-top: 4px solid #3a2419;
+  box-shadow: 0 3px 0 #e6cfa0 inset;
+  padding: 8px 14px calc(10px + env(safe-area-inset-bottom));
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+}
+
+.hh-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hh-led {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e94b35;
+  border: 2px solid #3a2419;
+  box-shadow: 0 0 6px #ff6e54;
+}
+
+.hh-brand {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #3a2419;
+  text-shadow: 0 1px 0 #e6cfa0;
+}
+
+.hh-mini-btn {
+  cursor: pointer;
+  background: #3a2419;
+  color: #f7ecd2;
+  border: 2px solid #241711;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  letter-spacing: 0.06em;
+}
+
+.hh-main-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 6px;
+}
+
+/* Tactile GameBoy D-Pad */
+.hh-dpad {
+  position: relative;
+  width: 126px;
+  height: 126px;
+  display: grid;
+  grid-template-columns: 42px 42px 42px;
+  grid-template-rows: 42px 42px 42px;
+  touch-action: none;
+}
+
+.hh-d {
+  background: #2c2320;
+  color: #b7a38e;
+  border: 2px solid #160f0c;
+  font-size: 13px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 3px 0 #160f0c;
+}
+
+.hh-d.active,
+.hh-d:active {
+  background: #4b3a33;
+  color: var(--gold);
+  transform: translateY(1px);
+}
+
+.hh-up { grid-column: 2; grid-row: 1; border-radius: 6px 6px 0 0; }
+.hh-left { grid-column: 1; grid-row: 2; border-radius: 6px 0 0 6px; }
+.hh-d-center { grid-column: 2; grid-row: 2; background: #2c2320; border: 0; }
+.hh-right { grid-column: 3; grid-row: 2; border-radius: 0 6px 6px 0; }
+.hh-down { grid-column: 2; grid-row: 3; border-radius: 0 0 6px 6px; }
+
+/* Tactile A / B Buttons */
+.hh-ab-group {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+  padding-right: 4px;
+}
+
+.hh-ab-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.hh-a-lift {
+  transform: translateY(-16px);
+}
+
+.hh-round {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 3px solid #241711;
+  box-shadow: 0 4px 0 #241711, 0 2px 0 rgba(255, 255, 255, 0.25) inset;
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff6e8;
+  cursor: pointer;
+}
+
+.hh-round:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #241711;
+}
+
+.hh-a { background: #c93b26; }
+.hh-b { background: #7b2733; }
+
+.hh-ab-lbl {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #2c1a12;
+}
+
+.hh-bottom-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hh-pill {
+  cursor: pointer;
+  background: #3e312b;
+  color: #f7ecd2;
+  border: 2px solid #1b120e;
+  border-radius: 12px;
+  padding: 5px 11px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 2px 0 #1b120e;
+}
+
+.hh-pill:active {
+  transform: translateY(1px);
+  background: var(--ochre);
+  color: #1b120e;
+}
+
+/* Activate GameBoy Handheld Shell automatically on portrait mobile OR manually via body.handheld-mode */
+body.handheld-mode #app-shell {
+  max-width: 430px;
+  margin: 0 auto;
+  border-left: 4px solid #3a2419;
+  border-right: 4px solid #3a2419;
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.65);
+}
+
+body.handheld-mode #screen-frame {
+  border: 8px solid #2c2320;
+  border-bottom-width: 10px;
+}
+
+body.handheld-mode #handheld-deck {
+  display: flex;
+}
+
+body.handheld-mode .ht-actionbar {
+  display: none;
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  body:not(.desktop-force) #screen-frame {
+    border: 6px solid #2c2320;
+  }
+  body:not(.desktop-force) #handheld-deck {
+    display: flex;
+  }
+  body:not(.desktop-force) .ht-actionbar {
+    display: none;
+  }
+}
+
+/* ---------- ASI Museum Numbered Flags (inspired by Kamalapura Valley Exhibit & Hampi Then & Now) ---------- */
+#museum-flags {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 15;
+}
+
+.ht-flag {
+  position: absolute;
+  transform: translate(-2px, -100%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.ht-flag::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 22px;
+  background: #14100d;
+}
+
+.ht-flag span {
+  display: inline-block;
+  margin-left: 2px;
+  background: #14100d;
+  color: #fff6de;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 6px 1px 4px;
+  border: 1px solid #f5c542;
+  letter-spacing: 0.02em;
+}
