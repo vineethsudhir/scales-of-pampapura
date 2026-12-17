@@ -4,12 +4,13 @@ import { CATALOG } from '../models/catalog.ts';
 import { buildModel } from '../models/index.ts';
 import { MAT } from '../models/kit.ts';
 import { PAL } from '../models/palette.ts';
-import { era } from '../sim/engine.ts';
+import { cityTier } from '../sim/engine.ts';
 import type { SimState } from '../sim/engine.ts';
 import { createGuideRig, createMarkerSprite, createPlayerRig } from './actors.ts';
 import type { PlayerRig } from './actors.ts';
 import { buildCrowds } from './crowds.ts';
 import type { CrowdRig } from './crowds.ts';
+import { buildCity } from './city.ts';
 import { buildBarricades } from './barricades.ts';
 import { arrowPoint, guidePoint } from './guide.ts';
 import { buildGuildInterior } from './guildInterior.ts';
@@ -38,6 +39,10 @@ const WATCH_MOODS: Record<number, WatchMood> = {
   0: { sunColor: 0x94a8de, skyColor: 0x323654, sunIntensity: 0.95, hemiIntensity: 0.7, sunPos: [-48, 68, -28], glowIntensity: 2.1 },
 };
 
+const MORNING = new THREE.Color(0xdfd2b8);
+const DUST = new THREE.Color(0xc08a5c);
+const LOW_SUN = new THREE.Color(0xe0a070);
+
 /** Height of the trader's head, the part that has to stay in view. */
 const HEAD_Y = 2;
 /** Seconds between checks for a building in front of the trader. */
@@ -48,7 +53,7 @@ export interface WorldScene {
   player: PlayerRig;
   guildInterior: GuildInterior;
   setInsideGuild(inside: boolean): void;
-  update(dt: number, state: SimState, px: number, pz: number, heading: number, speed: number): void;
+  update(dt: number, state: SimState, px: number, pz: number, heading: number, speed: number, showGuide?: boolean): void;
 }
 
 export function buildWorld(): WorldScene {
@@ -83,6 +88,7 @@ export function buildWorld(): WorldScene {
 
   for (let idx = 0; idx < PLACES.length; idx++) {
     const p = PLACES[idx]!;
+    if (p.m === 'player_stand') continue; // city.ts: they change with their owner
     const g = buildModel(p.m, { seed: p.seed ?? idx + 1, ...(p.variant ? { variant: p.variant } : {}) });
     g.position.set(p.x, 0, p.z);
     g.rotation.y = p.ry ?? 0;
@@ -115,7 +121,11 @@ export function buildWorld(): WorldScene {
     }
   }
 
-  // The garland stall and its attendant stand on Hemakuta Hill only while hired
+  const city = buildCity();
+  exterior.add(city.group);
+  buildings.push(...city.stands);
+
+  // Whoever rents the stand at the foot of Hemakuta also sells garlands at the top
   const garlands = exterior.getObjectByName('garlands')!;
   const seller = buildModel('npc_broker', { seed: 5, variant: 'musician' });
   seller.position.z = -0.9;
@@ -160,7 +170,7 @@ export function buildWorld(): WorldScene {
       exterior.visible = !inside;
       guildInterior.group.visible = inside;
     },
-    update(dt: number, state: SimState, px: number, pz: number, heading: number, speed: number) {
+    update(dt: number, state: SimState, px: number, pz: number, heading: number, speed: number, showGuide = true) {
       elapsed += dt;
       player.sync(state, px, pz, heading, speed, dt);
       if (insideGuild) {
@@ -182,11 +192,13 @@ export function buildWorld(): WorldScene {
         player.setHidden(sight.intersectObjects(buildings, true).length > 0);
       }
       terrain.update(elapsed);
-      crowds.update(dt, era(state.day));
-      garlands.visible = state.workers.includes('stall_attendant');
+      const tier = cityTier(state);
+      crowds.update(dt, tier);
+      city.update(dt, elapsed, state);
+      garlands.visible = state.stands.hampi_bazaar !== undefined;
       barricades.update(dt, elapsed, state, px, pz);
 
-      const to = guidePoint(state);
+      const to = showGuide ? guidePoint(state) : null;
       guide.sync(to && { x: to.x, z: to.z, h: to.place ? CATALOG[to.place.m].h : 4, turn: arrowPoint(to, px, pz) }, px, pz, elapsed, dt);
 
       // Animate markers & ambient props
@@ -207,15 +219,14 @@ export function buildWorld(): WorldScene {
         }
       }
 
-      // Smoothly transition lighting by watch + era mood
+      // Smoothly transition lighting by watch + city tier: clear mornings at first, dust and a low sun at the end
       const mood = WATCH_MOODS[Math.max(0, Math.min(4, state.watches))] ?? WATCH_MOODS[3]!;
-      const curEra = era(state.day);
       targetSky.setHex(mood.skyColor);
       targetSun.setHex(mood.sunColor);
-      if (curEra === 1) targetSky.lerp(new THREE.Color(0xdfd2b8), 0.16);
-      if (curEra === 3) {
-        targetSky.lerp(new THREE.Color(0x6d6562), 0.28);
-        targetSun.lerp(new THREE.Color(0xd8a888), 0.25);
+      if (tier === 1) targetSky.lerp(MORNING, 0.16);
+      if (tier === 4) {
+        targetSky.lerp(DUST, 0.3);
+        targetSun.lerp(LOW_SUN, 0.3);
       }
 
       const blend = 1 - Math.exp(-dt * 0.65);
@@ -224,7 +235,7 @@ export function buildWorld(): WorldScene {
       scene.background = curSky;
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(curSky);
-        scene.fog.density = curEra === 3 ? 0.0022 : 0.0011;
+        scene.fog.density += ((tier === 4 ? 0.002 : 0.0011) - scene.fog.density) * blend;
       }
       sun.color.copy(curSun);
       sun.intensity += (mood.sunIntensity - sun.intensity) * blend;

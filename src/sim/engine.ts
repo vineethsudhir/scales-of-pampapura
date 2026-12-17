@@ -1,18 +1,22 @@
-import { C, CARTS, CHOICES, DEEDS, EVENTS, FEATURE, GATED_EDGES, GOOD, GOODS, LEVELS, MULT, OPENS_AT, RING, WORKER } from './data.ts';
-import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, Mark, Path, Tally, WorkerId } from './data.ts';
+import { C, CARTS, CHOICES, DEEDS, EVENTS, FEATURE, GATED_EDGES, GOOD, GOODS, LEVELS, MULT, OPENS_AT, PRICING, RING, STANDS, TIER_AT, WORKER } from './data.ts';
+import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, Footfall, GoodId, Mark, Path, Pricing, Tally, Tier, WorkerId } from './data.ts';
 
 export type Ending = 'banished' | 'chandragiri' | 'vesuvius' | 'council';
 export type InsightId =
   | 'time_for_money' | 'employer_risk'
   | 'spatial_arbitrage' | 'liquidity_vs_solvency' | 'leverage_spiral' | 'comparative_advantage'
-  | 'monopoly_preemption' | 'carrying_cost' | 'asymmetric_information' | 'social_capital';
+  | 'monopoly_preemption' | 'carrying_cost' | 'asymmetric_information' | 'social_capital'
+  | 'fixed_overhead' | 'sealed_bid' | 'winners_curse';
 export interface Loan { day: number; principal: number; owed: number; dueDay: number }
 export interface Contract { good: GoodId; qty: number; to: DistrictId; byDay: number; reward: number }
 export interface WorkerReport { worker: WorkerId; revenue: number; wage: number; net: number }
+/** A stand the trader holds. A pledge made in the tender fixes its prices at 'fair'. */
+export interface Stand { mode: Pricing; paid: number; pledge?: true }
+export interface StandReport { at: DistrictId; take: number; dues: number; net: number }
 
 /** Plain JSON. No classes, no functions, no Dates: save === JSON.stringify(state). */
 export interface SimState {
-  version: 4; rng: number; day: number; watches: number; at: DistrictId;
+  version: 5; rng: number; day: number; watches: number; at: DistrictId;
   /** 1 to 20: the one number that opens districts, panels, goods and story. */
   level: number;
   /** one story choice per crossroads, oldest first */
@@ -29,6 +33,11 @@ export interface SimState {
   cash: number; maryada: number; heat: number; cart: number; gifts: number; defaults: number;
   destitute: boolean; traded: boolean;
   workers: WorkerId[];
+  stands: Partial<Record<DistrictId, Stand>>;
+  /** stands already bid for today */
+  bids: DistrictId[];
+  /** the open-outcry sale in progress; the rival stops at `cap`, which the UI must never reveal */
+  auction: { at: DistrictId; high: number; cap: number } | null;
   inv: Record<GoodId, number>; avgCost: Record<GoodId, number>; profit: Record<GoodId, number>;
   /** log-price deviation from structural price, [good][RING index] */
   x: Record<GoodId, number[]>;
@@ -46,6 +55,10 @@ export type Command =
   | { t: 'deed'; id: DeedId }
   | { t: 'hire' | 'fire'; worker: WorkerId }
   | { t: 'borrow'; amount: number }
+  | { t: 'rentStand' | 'openAuction' | 'raise' | 'walkAway' }
+  | { t: 'tender'; bid: 0 | 1 | 2; pledge: boolean }
+  | { t: 'pricing'; at: DistrictId; mode: Pricing }
+  | { t: 'closeStand'; at: DistrictId }
   | { t: 'repay' | 'upgradeCart' | 'endow' | 'acceptContract' | 'deliverContract' | 'endDay' }
   | { t: 'porter' | 'nightRun' | 'acceptSeat' | 'acceptVoyage' };
 
@@ -58,7 +71,10 @@ export type SimEvent =
   | { t: 'levelUp'; level: number }
   | { t: 'traded'; side: 'buy' | 'sell'; good: GoodId; qty: number; total: number; profit: number }
   | { t: 'moved'; to: DistrictId; toll: number } | { t: 'caught'; fine: number }
-  | { t: 'dayEnded'; costs: number; spoiled: Partial<Record<GoodId, number>>; payroll: WorkerReport[]; walkout: boolean }
+  | { t: 'stand'; at: DistrictId; open: boolean; coin: number }
+  | { t: 'tender'; at: DistrictId; won: boolean; mine: number; rivals: number[] }
+  | { t: 'outbid' | 'walkedAway'; at: DistrictId }
+  | { t: 'dayEnded'; costs: number; spoiled: Partial<Record<GoodId, number>>; payroll: WorkerReport[]; stands: StandReport[]; walkout: boolean }
   | { t: 'defaulted' } | { t: 'destitute' }
   | { t: 'news'; event: string; happened: boolean } | { t: 'rumour'; event: string }
   | { t: 'insight'; id: InsightId } | { t: 'ending'; id: Ending } | { t: 'ok'; what: string };
@@ -78,11 +94,11 @@ const clampM = (v: number) => Math.max(0, Math.min(100, v));
 
 export function createGame(seed: number): SimState {
   const s: SimState = {
-    version: 4, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
+    version: 5, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
     level: 1, choices: [], seen: ['hampi_bazaar'], workedCount: 0, boughtCount: 0, soldCount: 0, deeds: [],
     cash: C.startCash, maryada: C.startMaryada, heat: 0, cart: 0, gifts: 0, defaults: 0,
     destitute: false, traded: false,
-    workers: [],
+    workers: [], stands: {}, bids: [], auction: null,
     inv: perGood(() => 0), avgCost: perGood(() => 0), profit: perGood(() => 0), x: perGood(() => RING.map(() => 0)),
     loan: null,
     contract: null, board: null, rumour: null, insights: [], ending: null,
@@ -94,10 +110,13 @@ export function createGame(seed: number): SimState {
 
 // ---------- read model (pure; UI calls these) ----------
 export const era = (day: number) => (day < C.eraII ? 1 : day < C.eraIII ? 2 : 3);
+/** How far the city has grown. A level comes by merit or by the calendar (LEVELS.byDay), so the city grows with both. */
+export const cityTier = (s: Pick<SimState, 'level'>) => TIER_AT.filter((level) => s.level >= level).length as Tier;
+const feast = (day: number) => day >= C.feastFrom && day <= C.feastTo; // Mahanavami
 function demand(s: SimState, g: GoodId, i: number): number {
   let m = 1;
   if (era(s.day) === 3) m *= g === 'gem' || g === 'horse' ? 1.1 : 0.92;
-  if (s.day >= 18 && s.day <= 20 && i === 2) m *= 1.2; // Mahanavami at the Royal Centre
+  if (feast(s.day) && i === 2) m *= 1.2; // at the Royal Centre
   return m;
 }
 export function midPrice(s: SimState, g: GoodId, d: DistrictId = s.at): number {
@@ -113,7 +132,7 @@ export const load = (s: SimState) => GOODS.reduce((a, g) => a + s.inv[g] * GOOD[
 export const cargoValue = (s: SimState) => GOODS.reduce((a, g) => a + s.inv[g] * GOOD[g].base, 0);
 export const netWorth = (s: SimState) =>
   Math.round(s.cash + cargoValue(s) * 0.9 + CARTS[s.cart]!.price * 0.5 - (s.loan?.owed ?? 0)
-    + (s.workers.includes('stall_attendant') ? WORKER.stall_attendant.hireCost : 0)); // the hilltop pitch is yours
+    + RING.reduce((a, d) => a + standValue(s, d), 0));
 export const ringDistance = (a: DistrictId, b: DistrictId) => {
   const k = Math.abs(ix(a) - ix(b));
   return Math.min(k, RING.length - k);
@@ -239,6 +258,41 @@ export function deedBlock(s: SimState, id: DeedId): string | null {
   return s.cash + d.coin < 0 ? 'cash' : null;
 }
 
+// ---------- the six bazaar stands ----------
+export const standLevel = (d: DistrictId) => FEATURE[STANDS[d].kind === 'auction' ? 'auctions' : 'stands'];
+export const standOpen = (s: Pick<SimState, 'level'>, d: DistrictId) => s.level >= standLevel(d) && !districtBlock(s, d);
+/** What handing it back returns: the whole deposit, or half a charter's price. An overbid is never paid back. */
+export function standValue(s: Pick<SimState, 'stands'>, d: DistrictId): number {
+  const own = s.stands[d];
+  return !own ? 0 : STANDS[d].kind === 'rent' ? own.paid : Math.floor(Math.min(own.paid, STANDS[d].price) / 2);
+}
+const standTake = (d: DistrictId, mode: Pricing, f: Footfall, luck: number) => {
+  const [lo, hi] = PRICING[mode].swing[f];
+  return Math.round(STANDS[d].take * (lo + luck * (hi - lo)));
+};
+const footfall = (day: number, tier: Tier): Footfall => (feast(day) ? 'feast' : tier === 1 ? 2 : tier);
+/** Tonight's worst and best takings at these prices, before dues. */
+export const standRange = (s: Pick<SimState, 'day' | 'level'>, d: DistrictId, mode: Pricing) =>
+  [0, 1].map((luck) => standTake(d, mode, footfall(s.day, cityTier(s)), luck)) as [number, number];
+/** What an honest clerk says a charter or an auctioned stand is worth: steady takings to the last day, and half its price back. */
+export function standWorth(s: Pick<SimState, 'day' | 'level'>, d: DistrictId): number {
+  let sum = Math.floor(STANDS[d].price / 2);
+  for (let day = s.day; day <= C.days; day++) sum += standTake(d, 'volume', footfall(day, day >= LEVELS[TIER_AT[3] - 2]!.byDay ? 4 : cityTier(s)), 0.5) - STANDS[d].dues;
+  return sum;
+}
+/** Why the trader cannot bid for the stand in this district now. */
+export function standBlock(s: SimState, cost: number): string | null {
+  if (!standOpen(s, s.at)) return 'level_locked';
+  if (s.stands[s.at]) return 'stand_owned';
+  if (s.bids.includes(s.at)) return 'stand_tried';
+  return s.cash < cost ? 'cash' : null;
+}
+export const tenderBids = (d: DistrictId) => C.tenderBids.map((k) => Math.round(STANDS[d].price * k));
+/** Coin is not everything: a good name and a pledge to price fairly count towards a charter. */
+export const tenderScore = (s: Pick<SimState, 'maryada'>, d: DistrictId, coin: number, pledge: boolean) =>
+  Math.round(coin + STANDS[d].price * ((C.tenderName * s.maryada) / 100 + (pledge ? C.tenderPledge : 0)));
+export const auctionStep = (d: DistrictId) => Math.round(STANDS[d].price * C.auctionStep);
+
 /** Enough wealth and standing for each ending; the day and the place are seatOpen's and voyageOpen's business. */
 export const seatReady = (s: SimState) => !s.loan && s.heat === 0 && s.maryada >= C.seatMaryada && netWorth(s) >= C.seatWorth;
 export const voyageReady = (s: SimState) => !s.loan && s.maryada >= C.voyageMaryada && netWorth(s) >= C.voyageWorth;
@@ -315,6 +369,68 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
       out.push({ t: 'fired', worker: c.worker });
       break;
     }
+    case 'rentStand': {
+      const { kind, price } = STANDS[s.at];
+      const blk = kind === 'rent' ? standBlock(s, price) : 'stand';
+      if (blk) return no(blk);
+      openStand(s, price, false, out);
+      break;
+    }
+    case 'tender': {
+      const { kind, price } = STANDS[s.at], coin = tenderBids(s.at)[c.bid]!;
+      const blk = kind === 'tender' ? standBlock(s, coin) : 'stand';
+      if (blk) return no(blk);
+      const mine = tenderScore(s, s.at, coin, c.pledge);
+      const rivals = [0, 1].map(() => Math.round(price * (C.rivalLow + roll(s) * (C.rivalHigh - C.rivalLow))));
+      const won = rivals.every((r) => mine >= r);
+      s.bids.push(s.at);
+      out.push({ t: 'tender', at: s.at, won, mine, rivals });
+      if (won) openStand(s, coin, c.pledge, out); // a losing bid is never charged
+      learn(s, 'sealed_bid', out);
+      break;
+    }
+    case 'openAuction': {
+      const { kind, price } = STANDS[s.at], step = auctionStep(s.at);
+      const blk = kind === 'auction' ? standBlock(s, price + step) : 'stand';
+      if (blk) return no(blk);
+      s.bids.push(s.at);
+      s.auction = { at: s.at, high: price, cap: price + roll(s) * 2 * C.auctionRounds * step }; // so he always folds by the last round
+      out.push({ t: 'ok', what: 'auction' });
+      break;
+    }
+    case 'raise': {
+      const a = s.auction;
+      if (a?.at !== s.at) return no('stand');
+      const step = auctionStep(a.at), bid = a.high + step;
+      if (s.cash < bid) return no('cash');
+      if (bid + step <= a.cap) { a.high = bid + step; out.push({ t: 'outbid', at: a.at }); break; }
+      s.auction = null;
+      if (bid > standWorth(s, s.at)) learn(s, 'winners_curse', out);
+      openStand(s, bid, false, out);
+      break;
+    }
+    case 'walkAway':
+      if (!s.auction) return no('stand');
+      out.push({ t: 'walkedAway', at: s.auction.at });
+      s.auction = null;
+      learn(s, 'winners_curse', out);
+      break;
+    case 'pricing': {
+      const own = s.stands[c.at];
+      if (!own) return no('stand');
+      if (own.pledge && c.mode !== 'fair') return no('pledge');
+      own.mode = c.mode;
+      out.push({ t: 'ok', what: 'pricing' });
+      break;
+    }
+    case 'closeStand': {
+      if (!s.stands[c.at]) return no('stand');
+      const coin = standValue(s, c.at);
+      s.cash += coin;
+      delete s.stands[c.at];
+      out.push({ t: 'stand', at: c.at, open: false, coin });
+      break;
+    }
     case 'buy': {
       let n = 0, total = 0;
       for (; n < c.qty && !buyBlock(s, c.good); n++) {
@@ -356,7 +472,7 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
           s.cash -= toll;
         }
       }
-      s.watches--; s.at = c.to; mark(s, c.to);
+      s.watches--; s.at = c.to; s.auction = null; mark(s, c.to);
       out.push({ t: 'moved', to: c.to, toll });
       break;
     }
@@ -418,6 +534,12 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
   return out;
 }
 
+function openStand(s: SimState, paid: number, pledge: boolean, out: SimEvent[]) {
+  s.cash -= paid;
+  s.stands[s.at] = pledge ? { mode: 'fair', paid, pledge } : { mode: 'volume', paid };
+  mark(s, 'helper');
+  out.push({ t: 'stand', at: s.at, open: true, coin: -paid });
+}
 function finish(s: SimState, id: Ending, out: SimEvent[]) { s.ending = id; out.push({ t: 'ending', id }); }
 function learn(s: SimState, id: InsightId, out: SimEvent[]) {
   if (!s.insights.includes(id)) { s.insights.push(id); out.push({ t: 'insight', id }); }
@@ -452,6 +574,7 @@ function caught(s: SimState, out: SimEvent[]) {
 function liquidate(s: SimState, need: number) {
   for (const g of [...GOODS].sort((a, b) => GOOD[b].base - GOOD[a].base))
     while (s.inv[g] > 0 && s.cash < need) { s.inv[g]--; s.cash += Math.floor(GOOD[g].base * 0.7); }
+  for (const d of RING) if (s.stands[d] && s.cash < need) { s.cash += standValue(s, d); delete s.stands[d]; }
   while (s.cart > 0 && s.cash < need) { s.cash += Math.floor(CARTS[s.cart]!.price * 0.5); s.cart--; }
 }
 function makeContract(s: SimState): Contract {
@@ -472,19 +595,31 @@ function endDay(s: SimState, out: SimEvent[]) {
   const eraMod = curEra === 2 ? 1.12 : curEra === 3 ? 0.85 : 1.0;
   for (const wId of [...s.workers]) {
     const def = WORKER[wId];
-    const steady = def.revMin === def.revMax;
-    const rawRev = steady ? def.revMin : Math.round((def.revMin + roll(s) * (def.revMax - def.revMin)) * eraMod);
+    const rawRev = Math.round((def.revMin + roll(s) * (def.revMax - def.revMin)) * eraMod);
     const net = rawRev - def.dailyWage;
     s.cash += net;
     payroll.push({ worker: wId, revenue: rawRev, wage: def.dailyWage, net });
   }
+  // ... and the bazaar stands, the same way: takings swing, dues do not
+  const stands: StandReport[] = [];
+  let goodwill = s.traded ? 1 : 0; // a day of honest profit is remembered, and so is every fairly priced stand
+  for (const at of RING) {
+    const own = s.stands[at];
+    if (!own) continue;
+    const { kind, dues } = STANDS[at];
+    const take = standTake(at, own.mode, footfall(s.day, cityTier(s)), roll(s));
+    const net = take - dues;
+    s.cash += net;
+    goodwill += PRICING[own.mode].maryada;
+    stands.push({ at, take, dues, net });
+    if (kind === 'rent' || net < 0) learn(s, 'fixed_overhead', out);
+  }
   // A slow day with no reserve for tomorrow's wages + living: workers quit and Maryada drops!
   const slowDay = payroll.some((p) => p.net < 0);
   if (slowDay) learn(s, 'employer_risk', out);
-  const quitters = s.workers.filter((w) => WORKER[w].dailyWage > 0);
-  const walkout = quitters.length > 0 && s.cash < dailyCost(s) + (slowDay ? payrollCost(s) : 0);
+  const walkout = s.workers.length > 0 && s.cash < dailyCost(s) + (slowDay ? payrollCost(s) : 0);
   if (walkout) {
-    s.workers = s.workers.filter((w) => !quitters.includes(w));
+    s.workers = [];
     s.maryada = clampM(s.maryada - 10);
     learn(s, 'liquidity_vs_solvency', out);
   }
@@ -501,10 +636,10 @@ function endDay(s: SimState, out: SimEvent[]) {
     if (GOOD[g].spoil) for (let k = 0; k < s.inv[g]; k++) if (roll(s) < GOOD[g].spoil) lost++;
     if (lost) { s.inv[g] -= lost; spoiled[g] = lost; learn(s, 'carrying_cost', out); }
   }
-  out.push({ t: 'dayEnded', costs, spoiled, payroll, walkout });
+  out.push({ t: 'dayEnded', costs, spoiled, payroll, stands, walkout });
 
-  // 4 reputation & loan. A day of honest profit, or of garlands for the pilgrims, is remembered.
-  if (s.traded || s.workers.includes('stall_attendant')) gain(s, 1, out);
+  // 4 reputation & loan
+  if (goodwill) gain(s, goodwill, out);
   if (s.loan) {
     if (s.day < s.loan.dueDay) s.loan.owed = Math.ceil(s.loan.owed * (1 + C.loanRate));
     if (s.day - s.loan.day >= 3) learn(s, 'leverage_spiral', out);
@@ -525,11 +660,12 @@ function endDay(s: SimState, out: SimEvent[]) {
   if (s.destitute && s.cash + cargoValue(s) >= C.recoverAt) s.destitute = false;
   if (s.destitute) {
     for (const worker of s.workers.splice(0)) out.push({ t: 'fired', worker });
+    s.stands = {};
     out.push({ t: 'destitute' });
   }
   if (s.day >= C.days) return finish(s, 'chandragiri', out);
 
-  s.day++; s.watches = C.watches; s.traded = false; s.deeds = [];
+  s.day++; s.watches = C.watches; s.traded = false; s.deeds = []; s.bids = []; s.auction = null;
   if (s.heat > 0 && s.day % 3 === 0) s.heat--;
   for (const g of GOODS) s.x[g] = s.x[g].map((v) => v * (1 - C.kappa) + gauss(s) * GOOD[g].sigma);
   if (s.rumour) {

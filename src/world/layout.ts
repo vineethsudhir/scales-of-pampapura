@@ -1,5 +1,5 @@
 import type { ModelId } from '../models/types.ts';
-import type { DistrictId, GoodId } from '../sim/data.ts';
+import type { DistrictId, GoodId, Tier } from '../sim/data.ts';
 
 /**
  * True North-Up geographic Hampi Valley layout inspired by the ASI Kamalapura Valley Model
@@ -179,6 +179,25 @@ export const PLACES: readonly Place[] = [
   // ---- FAR BANK ACROSS THE TUNGABHADRA: ANJANADRI (#52) & ANEGUNDI (#53) ----
   { m: 'boulder_ridge', x: -24, z: -57, variant: 'b', ry: 0.2 },
   { m: 'boulder_ridge', x: 42, z: -57, variant: 'c', ry: -0.35 },
+
+  // ---- ONE PRIME BAZAAR STAND PER DISTRICT: a roped-off pitch until the trader wins it. id = its district ----
+  { m: 'player_stand', id: 'hampi_bazaar', x: -41, z: -5.6, ry: Q }, // where the pilgrims step off Hemakuta's stair
+  { m: 'player_stand', id: 'krishna_bazaar', x: -29.5, z: 19.5 },
+  { m: 'player_stand', id: 'pan_supari', x: -25, z: 36.5 },        // north side of the royal avenue
+  { m: 'player_stand', id: 'moorish_quarter', x: 50, z: 20 },      // on the road up to Bhima's gate
+  { m: 'player_stand', id: 'vitthala_bazaar', x: 63, z: -23 },     // the head of the chariot street
+  { m: 'player_stand', id: 'soolai_bazaar', x: -6.4, z: -29 },     // first thing on the gem row, coming from Hampi
+];
+
+/** What the growing city puts up and takes down again. All of it is walk-through, so nobody is ever shut in. */
+export const TIER_PROPS: readonly (Place & { tier: Tier })[] = [
+  { m: 'tier_scaffold', x: -58, z: -22, ry: Q, tier: 1 }, // wraps the Virupaksha gopuram
+  { m: 'imperial_banner_arch', x: -31, z: -22, ry: Q, tier: 3 },
+  { m: 'imperial_banner_arch', x: 14, z: -22, ry: Q, tier: 3 },
+  { m: 'imperial_banner_arch', x: 36, z: -22, ry: Q, tier: 3 },
+  { m: 'imperial_banner_arch', x: 44, z: 26, tier: 3 },
+  { m: 'imperial_banner_arch', x: -30, z: 42, ry: Q, tier: 3 },
+  { m: 'imperial_banner_arch', x: -36, z: 7, tier: 3 },
 ];
 
 /** Authentic ASI Museum Valley & Royal Centre numbered flags shown on the Museum Map view */

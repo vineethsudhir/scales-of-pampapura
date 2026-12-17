@@ -2,9 +2,9 @@ export type GoodId = 'betel' | 'pepper' | 'textile' | 'porcelain' | 'gem' | 'hor
 export type DistrictId =
   | 'hampi_bazaar' | 'krishna_bazaar' | 'pan_supari'
   | 'moorish_quarter' | 'vitthala_bazaar' | 'soolai_bazaar';
-export type WorkerId = 'porter' | 'weaver_hand' | 'caravan_agent' | 'stall_attendant';
+export type WorkerId = 'porter' | 'weaver_hand' | 'caravan_agent';
 export const GOODS: readonly GoodId[] = ['betel', 'pepper', 'textile', 'porcelain', 'gem', 'horse'];
-export const WORKERS_LIST: readonly WorkerId[] = ['stall_attendant', 'porter', 'weaver_hand', 'caravan_agent'];
+export const WORKERS_LIST: readonly WorkerId[] = ['porter', 'weaver_hand', 'caravan_agent'];
 
 /** The city is a ring around Matanga Hill. Neighbours are index ±1 (mod 6). */
 export const RING: readonly DistrictId[] = [
@@ -19,8 +19,12 @@ export const OPENS_AT: Record<DistrictId, number> = {
 };
 export type DistrictLock = 'krishna_locked' | 'city_locked' | 'vitthala_locked';
 /** Panels and buttons that wait: the level that brings each one. */
-export const FEATURE = { map: 3, cart: 4, hire: 5, endow: 5, contracts: 7, credit: 10 } as const satisfies Record<string, number>;
+export const FEATURE = { map: 3, cart: 4, hire: 5, endow: 5, stands: 5, contracts: 7, credit: 10, auctions: 10 } as const satisfies Record<string, number>;
 export type Feature = keyof typeof FEATURE;
+
+export type Tier = 1 | 2 | 3 | 4;
+/** The level that starts each city tier: scaffolds, coronation boom, golden metropolis, long dusk. Read it through cityTier(). */
+export const TIER_AT = [1, 5, 10, 18] as const;
 
 /** Things done once and remembered in SimState.seen, besides every district walked into. */
 export type Mark = DistrictId | 'hemakuta_hill' | 'guild_hall' | 'musical_hall' | 'deed' | 'helper' | 'import';
@@ -107,17 +111,6 @@ export interface WorkerDef {
   minMaryada: number;
 }
 export const WORKER: Record<WorkerId, WorkerDef> = {
-  /** The steady one: keeps a share of the takings and sends the rest. Never a loss day, never walks out. */
-  stall_attendant: {
-    id: 'stall_attendant',
-    name: 'Hilltop Garland Stall',
-    hireCost: 90,
-    dailyWage: 0,
-    revMin: 12,
-    revMax: 12,
-    minLevel: 5,
-    minMaryada: 0,
-  },
   porter: {
     id: 'porter',
     name: 'Bazaar Porter',
@@ -149,6 +142,34 @@ export const WORKER: Record<WorkerId, WorkerDef> = {
     minMaryada: 20,
   },
 };
+
+export type StandKind = 'rent' | 'tender' | 'auction';
+export interface StandDef {
+  kind: StandKind;
+  price: number; // rent: the deposit, handed back on leaving. tender: the middle bid. auction: where the rival opens
+  dues: number;  // fixed, owed every night whatever the takings
+  take: number;  // takings of an ordinary night, before the crowd and the prices you set
+}
+/** One prime stand in each district, and the three ways a city hands them out. */
+export const STANDS: Record<DistrictId, StandDef> = {
+  hampi_bazaar:    { kind: 'rent',    price: 40,  dues: 8,  take: 18 },
+  krishna_bazaar:  { kind: 'rent',    price: 60,  dues: 14, take: 26 },
+  soolai_bazaar:   { kind: 'tender',  price: 140, dues: 6,  take: 24 },
+  pan_supari:      { kind: 'tender',  price: 220, dues: 10, take: 34 },
+  moorish_quarter: { kind: 'auction', price: 240, dues: 0,  take: 27 },
+  vitthala_bazaar: { kind: 'auction', price: 360, dues: 0,  take: 38 },
+};
+
+export type Pricing = 'volume' | 'fair' | 'luxury';
+/** The crowd that is out tonight: the city tier's, or the Mahanavami feast's. No stand trades in tier 1. */
+export type Footfall = 2 | 3 | 4 | 'feast';
+/** Takings = take x a roll between these two, once a night. */
+export const PRICING: Record<Pricing, { maryada: number; swing: Record<Footfall, readonly [number, number]> }> = {
+  volume: { maryada: 0, swing: { 2: [0.9, 1.1],   3: [1.1, 1.3],  feast: [1.4, 1.6], 4: [0.7, 0.9] } },
+  fair:   { maryada: 1, swing: { 2: [0.85, 0.95], 3: [1, 1.1],    feast: [1.2, 1.3], 4: [0.7, 0.8] } },
+  luxury: { maryada: 0, swing: { 2: [0.4, 1.4],   3: [0.9, 2.1],  feast: [1.6, 2.8], 4: [0.1, 1] } },
+};
+export const PRICINGS = Object.keys(PRICING) as Pricing[];
 
 /**
  * Structural price multiplier per district, columns in RING order.
@@ -196,8 +217,12 @@ export const C = {
   nightBase: 0.3, nightMap: 0.15, nightHeat: 0.12,
   eventChance: 0.45, rumourTruth: 0.75,
   porterWage: 18, nightPay: 140, recoverAt: 40,
-  courtDay: 20, seatWorth: 6600, seatMaryada: 50,
+  courtDay: 20, seatWorth: 7500, seatMaryada: 50,
   voyageFrom: 21, voyageTo: 25, voyageWorth: 2500, voyageMaryada: 30,
+  feastFrom: 18, feastTo: 20,
+  // sealed tender, in shares of the stand's price: the three bids, what Maryada 100 and the fair-price pledge add, and the rivals' range
+  tenderBids: [0.75, 1, 1.3], tenderName: 0.5, tenderPledge: 0.15, rivalLow: 0.85, rivalHigh: 1.45,
+  auctionStep: 0.5, auctionRounds: 3,
 } as const;
 
 export interface EventDef { id: string; good: GoodId; at: readonly DistrictId[] | 'all'; shock: number; eras: readonly number[] }

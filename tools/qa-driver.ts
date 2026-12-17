@@ -10,10 +10,10 @@
  *   node tools/qa-driver.ts --seed 1509 --persona toll_smuggler
  *   node tools/qa-driver.ts --seed 1509 --persona council_climber
  *   node tools/qa-driver.ts --seed 1509 --persona italy_voyager
- *   node tools/qa-driver.ts --seed 1509 --persona temple_friend   (monument deeds and the hilltop stall, no city trade)
+ *   node tools/qa-driver.ts --seed 1509 --persona temple_friend   (monument deeds and the garland stand, no city trade)
  */
 import * as E from '../src/sim/engine.ts';
-import { C, CARTS, CHOICES, GOODS, RING, WORKER } from '../src/sim/data.ts';
+import { C, CARTS, CHOICES, GOODS, RING, STANDS, WORKER } from '../src/sim/data.ts';
 import type { Command, SimEvent, SimState } from '../src/sim/engine.ts';
 import type { ChoiceDef, ChoiceId, DistrictId, GoodId, Path } from '../src/sim/data.ts';
 
@@ -91,6 +91,7 @@ function summarize(s: SimState, trace: TraceEntry[], verbose: boolean) {
           defaults: s.defaults,
           cart: CARTS[s.cart]?.id,
           workersEnd: s.workers,
+          stands: s.stands,
           workedShifts: s.workedCount,
           goodSales: s.soldCount,
           deedsDone: trace.flatMap((t) => t.events.filter((e) => e.t === 'deed')).length,
@@ -165,7 +166,7 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
     }
 
     if (persona === 'temple_friend') {
-      if (!E.hireBlock(s, 'stall_attendant')) act({ t: 'hire', worker: 'stall_attendant' });
+      if (s.at === 'hampi_bazaar' && !E.standBlock(s, STANDS.hampi_bazaar.price)) act({ t: 'rentStand' });
       if (!E.deedBlock(s, 'lamps')) act({ t: 'deed', id: 'lamps' });
       act(!E.deedBlock(s, 'scribe') ? { t: 'deed', id: 'scribe' } : { t: s.watches > 0 ? 'work' : 'endDay' });
       continue;
@@ -239,7 +240,7 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
 
     // Levels 5 to 9: quick local arbitrage Hampi (pepper) -> Pan Supari / Soolai + hire porter
     if (s.level < 10) {
-      if (!E.hireBlock(s, 'stall_attendant') && s.cash >= WORKER.stall_attendant.hireCost + 35) act({ t: 'hire', worker: 'stall_attendant' });
+      if (s.at === 'hampi_bazaar' && !E.standBlock(s, STANDS.hampi_bazaar.price + 35)) act({ t: 'rentStand' });
       if (!E.hireBlock(s, 'porter') && s.cash >= WORKER.porter.hireCost + 35) act({ t: 'hire', worker: 'porter' });
       if (s.at === 'hampi_bazaar') {
         if (s.inv.pepper < 4 && !E.buyBlock(s, 'pepper')) act({ t: 'buy', good: 'pepper', qty: 6 });

@@ -11,7 +11,8 @@ export type LandscapeId =
   | 'tree_palm' | 'tree_banyan' | 'tree_banana' | 'coracle';
 export type MarketId =
   | 'bazaar_mandapa' | 'stall_spice' | 'stall_gem' | 'stall_horse' | 'stall_porcelain' | 'stall_textile'
-  | 'stall_betel' | 'gateway_zigzag' | 'wall_segment' | 'guild_hall' | 'warehouse';
+  | 'stall_betel' | 'gateway_zigzag' | 'wall_segment' | 'guild_hall' | 'warehouse'
+  | 'tier_scaffold' | 'imperial_banner_arch' | 'player_stand';
 export type CharacterId =
   | 'player_trader' | 'npc_portuguese' | 'npc_italian' | 'npc_persian' | 'npc_guild_elder'
   | 'npc_royal_guard' | 'npc_scholar_poet' | 'npc_broker' | 'npc_farmer' | 'npc_crowd' | 'warhorse';

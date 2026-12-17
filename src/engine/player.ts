@@ -48,7 +48,7 @@ export function blockedAt(x: number, z: number): boolean {
 import { WONDERS } from '../ui/wonders.ts';
 
 export interface NearbyInteractable {
-  kind: 'npc' | 'stall' | 'guild' | 'gate' | 'wonder';
+  kind: 'npc' | 'stall' | 'guild' | 'gate' | 'wonder' | 'stand';
   label: string;
   place?: Place;
   wonderId?: string;
@@ -184,10 +184,11 @@ export class PlayerController {
     let best: NearbyInteractable | null = null;
 
     for (const p of PLACES) {
-      let kind: 'npc' | 'stall' | 'guild' | 'wonder' | null = null;
+      let kind: 'npc' | 'stall' | 'guild' | 'wonder' | 'stand' | null = null;
       if (p.m.startsWith('npc_')) kind = 'npc';
       else if (p.m.startsWith('stall_')) kind = 'stall';
       else if (p.m === 'guild_hall') kind = 'guild';
+      else if (p.m === 'player_stand') kind = 'stand';
       else if (p.m in WONDERS && p.m !== 'gateway_zigzag') kind = 'wonder';
       if (!kind) continue;
 

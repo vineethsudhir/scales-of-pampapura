@@ -18,15 +18,17 @@ import { dailySeed, getSeedFromUrl, webPlatform } from './engine/platform.ts';
 import { PlayerController } from './engine/player.ts';
 import type { PortalEvent } from './engine/player.ts';
 import { DISTRICTS, MUSEUM_FLAGS, PORTALS } from './world/layout.ts';
-import { nextTap, stallPanel } from './world/guide.ts';
+import { ASSIST_MODES, guidePulseDuration, nextTap, parseAssistMode, showMoveGuide, stallPanel } from './world/guide.ts';
+import type { AssistMode } from './world/guide.ts';
 import { buildWorld } from './world/world.ts';
 import { ENDING_TEXT } from './ui/text.ts';
 import { GameUI } from './ui/ui.ts';
 import type { ActivePanel } from './ui/ui.ts';
 import { WONDER_IDS } from './ui/wonders.ts';
 
-const SAVE_KEY = 'hampi.save.v4';
+const SAVE_KEY = 'hampi.save.v5';
 const AUDIO_KEY = 'hampi.audio.v1'; // its own key: starting or ending a run never resets volumes
+const ASSIST_KEY = 'hampi.assist.v1';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
@@ -145,6 +147,10 @@ async function runGame(mapOnly: boolean) {
   const world = buildWorld();
   const cam = new DioramaCamera();
   const audio = new AudioCue(parseAudioSettings(await webPlatform.load(AUDIO_KEY)));
+  let assistMode: AssistMode = parseAssistMode(await webPlatform.load(ASSIST_KEY));
+  let guidePulse = 0;
+  let lastAssistKey = '';
+  const pulseGuide = () => { guidePulse = guidePulseDuration(state.level); };
 
   const urlSeed = getSeedFromUrl();
   let currentSeed = urlSeed ?? dailySeed();
@@ -155,7 +161,7 @@ async function runGame(mapOnly: boolean) {
   if (rawSave) {
     try {
       const parsed = JSON.parse(rawSave) as { seed?: number; state?: SimState };
-      if (parsed.state?.version === 4 && !parsed.state.ending) {
+      if (parsed.state?.version === 5 && !parsed.state.ending) {
         savedState = parsed.state;
         if (!urlSeed && parsed.seed) currentSeed = parsed.seed;
       }
@@ -225,7 +231,7 @@ async function runGame(mapOnly: boolean) {
   const mapPill = handheldDeck?.querySelector<HTMLElement>('[data-hh="select"]');
   const syncShell = (panel: ActivePanel) => {
     if (mapPill) mapPill.hidden = !featureUnlocked(state, 'map');
-    const tap = { work: 'work', trade: 'b', sleep: 'endday', none: '' }[nextTap(state) ?? 'none'];
+    const tap = { work: 'work', trade: 'b', sleep: 'endday', none: '' }[nextTap(state, assistMode, guidePulse) ?? 'none'];
     for (const el of handheldDeck?.querySelectorAll<HTMLElement>('[data-hh]') ?? []) el.classList.toggle('ht-glow', panel.kind === 'none' && el.dataset.hh === tap);
     updateOverviewCamera(false);
     audio.updateContext({
@@ -244,9 +250,9 @@ async function runGame(mapOnly: boolean) {
   const playEventsAudio = (events: SimEvent[]) => {
     for (const e of events) {
       if (e.t === 'traded') audio.coin(e.side === 'buy' ? true : e.profit >= 0);
-      else if (e.t === 'deed') audio.coin(e.coin >= 0);
+      else if (e.t === 'deed' || e.t === 'stand') audio.coin(e.coin >= 0);
       else if (e.t === 'dayEnded') audio.bell();
-      else if (e.t === 'caught' || e.t === 'defaulted' || e.t === 'refused') audio.warn();
+      else if (e.t === 'caught' || e.t === 'defaulted' || e.t === 'refused' || e.t === 'outbid' || (e.t === 'tender' && !e.won)) audio.warn();
       else if (e.t === 'moved') e.toll > 0 ? audio.stinger('gateCross') : audio.click();
       else if (e.t === 'chose') audio.insight();
       else if (e.t === 'levelUp') {
@@ -299,6 +305,8 @@ async function runGame(mapOnly: boolean) {
     audio.click();
     if (near.kind === 'stall') {
       ui.setPanel({ kind: stallPanel(state) }, state);
+    } else if (near.kind === 'stand') {
+      ui.setPanel({ kind: 'stand', at: near.place!.id as DistrictId }, state);
     } else if (near.kind === 'guild') {
       enterGuild();
     } else if (near.kind === 'npc') {
@@ -405,6 +413,14 @@ async function runGame(mapOnly: boolean) {
       void webPlatform.save(AUDIO_KEY, JSON.stringify(audio.settings));
       return audio.settings;
     },
+    onCycleAssist() {
+      assistMode = ASSIST_MODES[(ASSIST_MODES.indexOf(assistMode) + 1) % ASSIST_MODES.length]!;
+      audio.click();
+      if (assistMode === 'adaptive') pulseGuide();
+      void webPlatform.save(ASSIST_KEY, assistMode);
+      syncShell(ui.panel);
+      return assistMode;
+    },
     onPinMusic(cue: Cue | null) {
       pinnedCue = cue;
       ui.pinnedCue = cue;
@@ -419,6 +435,7 @@ async function runGame(mapOnly: boolean) {
       return webPlatform.share({ text, url });
     },
     onPanelChanged(panel: ActivePanel) {
+      if (panel.kind === 'none') pulseGuide();
       syncShell(panel);
       if (panel.kind === 'title') cam.setMode('title');
       else if (panel.kind === 'map') {
@@ -430,6 +447,7 @@ async function runGame(mapOnly: boolean) {
 
   ui.setSeed(currentSeed);
   ui.audio = audio.settings;
+  ui.assist = assistMode;
 
   const input = new InputController(canvas, handheldDeck, {
     onInteract() {
@@ -634,8 +652,15 @@ async function runGame(mapOnly: boolean) {
       }
     }
 
+    const assistKey = `${state.level}:${state.at}`;
+    if (assistKey !== lastAssistKey) {
+      lastAssistKey = assistKey;
+      pulseGuide();
+    }
+    if (ui.panel.kind === 'none' && !state.ending) guidePulse = Math.max(0, guidePulse - dt);
+
     const speed = Math.hypot(player.vx, player.vz);
-    world.update(dt, state, player.x, player.z, player.heading, speed);
+    world.update(dt, state, player.x, player.z, player.heading, speed, showMoveGuide(state, assistMode, guidePulse));
 
     const w = canvas.clientWidth;
     const h = Math.max(1, canvas.clientHeight);

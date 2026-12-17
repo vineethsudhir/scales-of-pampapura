@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG } from '../src/models/catalog.ts';
 import type { ModelMeta } from '../src/models/types.ts';
-import { BARRIERS, BARRIER_T, DISTRICTS, PLACES, PORTALS, RIVER_Z, WORLD } from '../src/world/layout.ts';
+import { PlayerController } from '../src/engine/player.ts';
+import { BARRIERS, BARRIER_T, DISTRICTS, PLACES, PORTALS, RIVER_Z, TIER_PROPS, WORLD } from '../src/world/layout.ts';
 import { RING } from '../src/sim/data.ts';
 
 interface R { id: string; x0: number; x1: number; z0: number; z1: number }
@@ -58,7 +59,7 @@ test('barriers stay clear of models', () => {
 test('every spawn, shop front and gate is reachable on foot', () => {
   const seen = reach(DISTRICTS[0]!.spawn), missing: string[] = [];
   for (const d of DISTRICTS) if (!seen.has(key(...d.spawn))) missing.push(`spawn ${d.id}`);
-  for (const p of PLACES) if (/^(stall_|npc_|guild_hall)/.test(p.m)) {
+  for (const p of PLACES) if (/^(stall_|npc_|guild_hall|player_stand)/.test(p.m)) {
     const f = meta(p.m).d / 2 + 1, ry = p.ry ?? 0;
     const x = Math.round((p.x + Math.sin(ry) * f) * 2) / 2, z = Math.round((p.z + Math.cos(ry) * f) * 2) / 2;
     if (!seen.has(key(x, z))) missing.push(`${p.m} front ${x},${z}`);
@@ -76,4 +77,36 @@ test('districts are sealed: portals are the only way through', () => {
     return DISTRICTS.filter((b) => b !== a && seen.has(key(...b.spawn))).map((b) => `${a.id} -> ${b.id}`);
   });
   assert.deepEqual(leaks, []);
+});
+
+test('stands: one per district, solid, reachable on foot from its own spawn and offered right there', () => {
+  const stands = PLACES.filter((p) => p.m === 'player_stand');
+  assert.deepEqual(stands.map((p) => p.id).sort(), [...RING].sort());
+  assert.ok(meta('player_stand').colliders.length > 0);
+  const closed: R[] = PORTALS.map((p) => ({ id: 'portal', x0: p.x - (p.axis === 'x' ? 0.5 : p.half), x1: p.x + (p.axis === 'x' ? 0.5 : p.half), z0: p.z - (p.axis === 'x' ? p.half : 0.5), z1: p.z + (p.axis === 'x' ? p.half : 0.5) }));
+  for (const p of stands) {
+    const home = DISTRICTS.find((d) => d.id === p.id)!;
+    const f = meta(p.m).d / 2 + 1, ry = p.ry ?? 0;
+    const x = Math.round((p.x + Math.sin(ry) * f) * 2) / 2, z = Math.round((p.z + Math.cos(ry) * f) * 2) / 2;
+    assert.ok(reach(home.spawn, closed).has(key(x, z)), `${p.id}: front ${x},${z}`);
+    const c = new PlayerController(home.id);
+    c.x = x; c.z = z;
+    assert.deepEqual([c.findNearestInteractable(home.id)?.kind, c.findNearestInteractable(home.id)?.place?.id], ['stand', p.id]);
+  }
+});
+
+test('city props: walk-through, clear of walls and buildings, and every arch spans a street that leads through it', () => {
+  const seen = reach(DISTRICTS[0]!.spawn);
+  const places = PLACES.filter((p) => p.m !== 'boulder_ridge' && !p.m.startsWith('npc_')).map((p) => rect(`${p.m}@${p.x},${p.z}`, p.x, p.z, p.ry ?? 0, { x: 0, z: 0, w: meta(p.m).w, d: meta(p.m).d }));
+  for (const p of TIER_PROPS) {
+    const m = meta(p.m), me = `${p.m}@${p.x},${p.z}`;
+    assert.equal(m.colliders.length, 0, p.m);
+    const a = rect(me, p.x, p.z, p.ry ?? 0, { x: 0, z: 0, w: m.w, d: m.d });
+    const hits = [...barriers, ...places].filter((b) => a.x0 < b.x1 - 0.01 && b.x0 < a.x1 - 0.01 && a.z0 < b.z1 - 0.01 && b.z0 < a.z1 - 0.01).map((b) => b.id);
+    assert.deepEqual(hits, p.m === 'tier_scaffold' ? [`gopuram_virupaksha@${p.x},${p.z}`] : [], me);
+    if (p.m !== 'tier_scaffold') for (const k of [-2, 0, 2]) {
+      const [dx, dz] = [Math.sin(p.ry ?? 0) * k, Math.cos(p.ry ?? 0) * k];
+      assert.ok(seen.has(key(Math.round((p.x + dx) * 2) / 2, Math.round((p.z + dz) * 2) / 2)), `${me} is blocked`);
+    }
+  }
 });

@@ -39,18 +39,21 @@ npm run balance
    - **People hate reading:** no unasked line > 14 words (`MAX_WORDS = 14`), 3D golden guide arrow (`src/world/guide.ts`), `▼ BUY` / `▲ SELL!` tags, glowing next action button, and zero-memorization Cheap/Dear route hints on Trade & Map (strictly across unlocked districts).
 2. **Labour (Trading Time for Money):**
    - `{ t: "work" }` spends 1 watch for safe wages (`18p` backpack, `26p` handcart, `36p` ox-cart, +`4p` in Pan Supari/Vitthala) and teaches `time_for_money`.
-   - Pure wage labour should allow survival without going destitute, **but** should NOT reach the `6,600p` Council of Eight ending—demonstrating the real cap on trading time for money!
-3. **Hiring NPC Workers (Employer Risk):**
-   - `{ t: "hire", worker }` deducts upfront hire cost and adds a **fixed daily wage** obligation (`14p` / `30p` / `58p`) against **variable daily revenue**.
-   - Slow days MUST produce negative net payroll (`net < 0`), teaching `employer_risk`.
-   - The hilltop garland stall is the exception: 90p once, exactly `+12p` a night + `+1 Maryada`, never a loss, never a walkout.
-   - Over-hiring without cash reserves (`cash < dailyCost + payrollCost`) MUST cause worker walkout (`-10 Maryada`, stall stays).
+   - Pure wage labour should allow survival without going destitute, **but** should NOT reach the `7,500p` Council of Eight ending—demonstrating the real cap on trading time for money!
+3. **City Tiers I–IV & Scarce Bazaar Stands (`TIER_AT`, `STANDS` in `src/sim/data.ts`, `src/world/city.ts`):**
+   - `cityTier(state)` derives purely from `state.level` (`I` L1–4 Timber & Scaffolds, `II` L5–9 Coronation Boom, `III` L10–17 Golden Metropolis, `IV` L18–20 Long Dusk).
+   - 6 district stands (1 per district; replaces old `stall_attendant` worker):
+     - **Fixed Rent** (`hampi_bazaar` deposit 40 / dues 8; `krishna_bazaar` deposit 60 / dues 14): `{ t: "rentStand" }`, refundable deposit on `{ t: "closeStand", at }`.
+     - **Guild Charter Tender** (`soolai_bazaar`, `pan_supari`): `{ t: "tender", bid, pledge }` scored against 2 seeded rivals (`coin + Maryada + fair pledge`); losing bid refunded; 1 bid/day per district.
+     - **Live Open Auction** (`moorish_quarter`, `vitthala_bazaar`): `{ t: "openAuction" }` → `{ t: "raise" }` / `{ t: "walkAway" }`; UI must never reveal `auction.cap`, and bid button warns visually once past estimated remaining worth (winner's curse).
+   - **Stand Pricing (`{ t: "pricing", at, mode }`):** `volume` (steady cash), `fair` (`+1 Maryada`/night; locked when won on a fair pledge), `luxury` (high upside in Tier III / Mahanavami, volatile in Tier IV).
+   - **Hiring NPC Workers (Employer Risk):** `{ t: "hire", worker }` (`porter`, `weaver_hand`, `caravan_agent`) adds fixed daily wages (`14p` / `30p` / `58p`) against variable revenue; over-hiring without reserve (`cash < dailyCost + payrollCost`) causes walkout (`-10 Maryada`).
 4. **Monument deeds (`DEEDS`):** once a day each, only in their own district, no RNG.
 5. **Sunka Toll Gates & Vitthala International Exchange:**
    - `porcelain` and `horse` can ONLY be bought in `vitthala_bazaar` (`vitthala_only` elsewhere).
    - Both entrances to `vitthala_bazaar` (`soolai_bazaar ↔ vitthala_bazaar` via Talarigatta, `moorish_quarter ↔ vitthala_bazaar` via Bhima's Gate) charge Sunka tolls or offer the risky Night Road.
 6. **All 4 Endings Reachable & Fair:**
-   - `banished` (Ending 1), `chandragiri` (Ending 2), `vesuvius` (Ending 3, `2,500p` + `★30` Days 21–25), `council` (Ending 4, `6,600p` + `★50` + Heat 0 + debt-free Day 20).
+   - `banished` (Ending 1), `chandragiri` (Ending 2), `vesuvius` (Ending 3, `2,500p` + `★30` Days 21–25), `council` (Ending 4, `7,500p` + `★50` + Heat 0 + debt-free Day 20).
 
 ## 3. How to Give High-Signal QA Feedback
 Structure every QA report with:

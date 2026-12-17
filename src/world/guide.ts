@@ -102,9 +102,26 @@ export function arrowPoint(goal: NonNullable<ReturnType<typeof guidePoint>>, x: 
   return turn.x === mid(c).x && turn.z === mid(c).z ? goal : turn;
 }
 
+export type AssistMode = 'adaptive' | 'full' | 'minimal' | 'off';
+export const ASSIST_MODES: readonly AssistMode[] = ['adaptive', 'full', 'minimal', 'off'];
+export const ASSIST_LABEL: Record<AssistMode, string> = { adaptive: 'Smart', full: 'Full', minimal: 'Hints', off: 'Off' };
+export const parseAssistMode = (raw: string | null): AssistMode =>
+  raw && (ASSIST_MODES as readonly string[]).includes(raw) ? (raw as AssistMode) : 'adaptive';
+/** Levels that teach a new mechanic, unlock a district/stand, or open an endgame door get full movement guidance in Smart mode. */
+const UNLOCK_LEVELS = new Set([1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 18, 19, 20]);
+export const isUnlockLevel = (level: number): boolean => UNLOCK_LEVELS.has(level);
+export const guidePulseDuration = (level: number): number => (isUnlockLevel(level) ? 0 : level <= 9 ? 5.5 : 3.5);
+/** Whether the 3D golden movement arrow should be visible right now under the chosen assistance level. */
+export function showMoveGuide(s: Pick<SimState, 'level'>, mode: AssistMode, pulseLeft = 0): boolean {
+  if (mode === 'full') return true;
+  if (mode === 'minimal' || mode === 'off') return false;
+  return isUnlockLevel(s.level) || pulseLeft > 0;
+}
+
 /** The one HUD button that should glow. null: nothing to press here, follow the arrow. */
-export function nextTap(s: SimState): 'work' | 'trade' | 'sleep' | null {
-  if (openChoices(s).length) return null;
+export function nextTap(s: SimState, mode: AssistMode = 'full', pulseLeft = 0): 'work' | 'trade' | 'sleep' | null {
+  if (openChoices(s).length || mode === 'off' || mode === 'minimal') return null;
+  if (mode === 'adaptive' && !isUnlockLevel(s.level) && pulseLeft <= 0) return null;
   if (s.level === 1) return 'work';
   const toll = s.at === 'vitthala_bazaar' ? tollDue(s) : 0;
   const deal = (g: ReturnType<typeof visibleGoods>[number]) => {

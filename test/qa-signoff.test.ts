@@ -176,7 +176,7 @@ test('P1-7 + P2 UI copy: Maryada explained once it matters, no ending spoilers b
   s.day = 12;
   ui.render(s, null);
   assert.match(root.innerHTML, /Three doors/);
-  assert.match(root.innerHTML, /Day 20, Pan Supari · 💰\d+\/6600 · ★10\/50/);
+  assert.match(root.innerHTML, /Day 20, Pan Supari · 💰\d+\/7500 · ★10\/50/);
   s.day = 22;
   ui.render(s, null);
   assert.doesNotMatch(root.innerHTML, /Day 20, Pan Supari/, 'a door that has closed is gone');

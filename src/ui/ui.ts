@@ -1,8 +1,10 @@
-import { CARTS, C, CHOICES, EVENTS, FEATURE, GOOD, GOODS, LEVELS, MULT, RING, WORKER, WORKERS_LIST } from '../sim/data.ts';
-import type { ChoiceId, DeedId, DistrictId, GoodId, Path, WorkerId } from '../sim/data.ts';
+import { CARTS, C, CHOICES, EVENTS, FEATURE, GOOD, GOODS, LEVELS, MULT, PRICING, PRICINGS, RING, STANDS, WORKER, WORKERS_LIST } from '../sim/data.ts';
+import type { ChoiceId, DeedId, DistrictId, GoodId, Path, Pricing, WorkerId } from '../sim/data.ts';
 import {
+  auctionStep,
   buyBlock,
   buyPrice,
+  cityTier,
   creditLimit,
   dailyCost,
   deedBlock,
@@ -24,26 +26,36 @@ import {
   ringDistance,
   seatOpen,
   sellPrice,
+  standBlock,
+  standLevel,
+  standOpen,
+  standRange,
+  standValue,
+  standWorth,
+  tenderBids,
+  tenderScore,
   tollDue,
   tradeTag,
   visibleGoods,
   voyageOpen,
   workWage,
 } from '../sim/engine.ts';
-import type { Command, SimEvent, SimState, WorkerReport } from '../sim/engine.ts';
+import type { Command, SimEvent, SimState, StandReport, WorkerReport } from '../sim/engine.ts';
 import { parseAudioSettings } from '../engine/audio.ts';
 import type { AudioBus, AudioSettings } from '../engine/audio.ts';
 import { TRACK_LIST } from '../engine/music.ts';
 import type { Cue } from '../engine/music.ts';
 import type { NearbyInteractable, PortalEvent } from '../engine/player.ts';
-import { guideGoal, nextTap, stallPanel } from '../world/guide.ts';
+import { ASSIST_LABEL, guideGoal, nextTap, stallPanel } from '../world/guide.ts';
+import type { AssistMode } from '../world/guide.ts';
 import {
+  AUCTION_RIVAL,
+  CALLOUTS,
   CHOICE_TEXT,
   choiceGains,
   deedLabel,
   DISTRICT_NAME,
   ENDING_TEXT,
-  ERA_NAME,
   EVENT_TEXT,
   FALSE_RUMOUR,
   gains,
@@ -58,8 +70,13 @@ import {
   lockText,
   NPC_PROFILES,
   PATH_INFO,
+  PRICING_INFO,
   REFUSAL_TEXT,
   signed,
+  STAND_KIND,
+  STAND_NAME,
+  TENDER_RIVALS,
+  TIER_INFO,
 } from './text.ts';
 import { WONDER_IDS, WONDERS } from './wonders.ts';
 
@@ -70,6 +87,7 @@ export type ActivePanel =
   | { kind: 'trade'; focusGood?: GoodId }
   | { kind: 'work' }
   | { kind: 'guild' }
+  | { kind: 'stand'; at: DistrictId }
   | { kind: 'npc'; npcId: string }
   | { kind: 'wonder'; wonderId: string }
   | { kind: 'codex' }
@@ -79,7 +97,7 @@ export type ActivePanel =
   | { kind: 'destitute' }
   | { kind: 'ending' };
 
-export interface NightSummary { costs: number; spoiled: Partial<Record<GoodId, number>>; payroll: WorkerReport[]; walkout: boolean; news?: string }
+export interface NightSummary { costs: number; spoiled: Partial<Record<GoodId, number>>; payroll: WorkerReport[]; stands: StandReport[]; walkout: boolean; news?: string }
 
 export interface UiCallbacks {
   onStartNew(seed: number): void;
@@ -94,6 +112,7 @@ export interface UiCallbacks {
   onToggleHandheld(): void;
   /** Mute toggle, or one volume step on a bus. Returns the new settings to draw. */
   onAudio(change: 'muted' | AudioBus): AudioSettings;
+  onCycleAssist?(): AssistMode;
   onPinMusic?(cue: Cue | null): void;
   onShareEnding(): Promise<string>;
   onPanelChanged(panel: ActivePanel): void;
@@ -197,12 +216,17 @@ export class GameUI {
   /** The level card has not been closed yet; it opens as soon as no other panel is in the way. */
   private storyDue = false;
   audio: AudioSettings = parseAudioSettings(null);
+  assist: AssistMode = 'adaptive';
   pinnedCue: Cue | null = null;
   private discoveredWonders = new Set<string>();
   private lastNearby: NearbyInteractable | null = null;
   private lastState: SimState | null = null;
   private lastSeed = 1509;
   private shareFeedback = '';
+  /** the fair-price pledge that goes in with the next sealed bid */
+  private pledge = false;
+  /** today's opened envelopes */
+  private tender: { day: number; at: DistrictId; text: string } | null = null;
 
   constructor(root: HTMLElement, cb: UiCallbacks) {
     this.root = root;
@@ -217,6 +241,8 @@ export class GameUI {
   /** A new or continued run: the level card greets the trader. */
   resetSessionMeta() {
     this.shareFeedback = '';
+    this.pledge = false;
+    this.tender = null;
     this.storyDue = true;
   }
 
@@ -266,11 +292,22 @@ export class GameUI {
         this.toast(`${CHOICE_TEXT[ev.id].icon} ${CHOICE_TEXT[ev.id].echo}`, 4200);
       } else if (ev.t === 'levelUp') {
         this.storyDue = true;
-        if (!['ledger', 'destitute', 'ending'].includes(this.panel.kind)) open({ kind: 'story' });
+        if (!['stand', 'ledger', 'destitute', 'ending'].includes(this.panel.kind)) open({ kind: 'story' });
       } else if (ev.t === 'hired') {
-        this.toast(ev.worker === 'stall_attendant' ? '🌼 Your garland stall is open!' : `${WORKER[ev.worker].name} hired.`);
+        this.toast(`${WORKER[ev.worker].name} hired.`);
       } else if (ev.t === 'fired') {
         this.toast(`${WORKER[ev.worker].name} let go.`);
+      } else if (ev.t === 'tender') {
+        const rivals = TENDER_RIVALS.map((name, i) => `${name.split(' ')[0]} ${ev.rivals[i]}`);
+        this.tender = { day: state.day, at: ev.at, text: `📜 You ${ev.mine} · ${rivals.join(' · ')}` };
+        if (!ev.won) this.toast(`Outbid by ${TENDER_RIVALS[ev.rivals[0]! >= ev.rivals[1]! ? 0 : 1]}. Coin back, try again tomorrow.`, 4200);
+      } else if (ev.t === 'outbid') {
+        this.toast(`${AUCTION_RIVAL[ev.at]} bids higher!`);
+      } else if (ev.t === 'walkedAway') {
+        this.toast('You walk away, purse intact. A new sale tomorrow.', 4200);
+      } else if (ev.t === 'stand') {
+        const won = { rent: '🧺 Your stand is open!', tender: '📜 You won the charter!', auction: '🔨 Sold to you!' }[STANDS[ev.at].kind];
+        this.toast(`${ev.open ? won : 'Stand given up.'} ${gains(ev)}`, 4200);
       } else if (ev.t === 'traded') {
         const what = `${GOOD_INFO[ev.good].icon}×${ev.qty}`;
         this.toast(ev.side === 'buy' ? `${what} · ${gains({ coin: -ev.total })}` : `${what} · ${ev.profit < 0 ? 'Loss' : 'Profit'} 🪙${signed(ev.profit)}`);
@@ -282,8 +319,8 @@ export class GameUI {
         this.toast(`Loan unpaid! Goods seized · ${gains({ maryada: -25 })}`, 4200);
       } else if (ev.t === 'dayEnded') {
         const news = events.find((e) => e.t === 'news'); // emitted after dayEnded in the same batch
-        const { costs, spoiled, payroll, walkout } = ev;
-        const lastSummary = { costs, spoiled, payroll, walkout, news: news && (news.happened ? EVENT_TEXT[news.event]!.happened : FALSE_RUMOUR) };
+        const { costs, spoiled, payroll, stands, walkout } = ev;
+        const lastSummary = { costs, spoiled, payroll, stands, walkout, news: news && (news.happened ? EVENT_TEXT[news.event]!.happened : FALSE_RUMOUR) };
         if (!state.ending) open(state.destitute ? { kind: 'destitute' } : { kind: 'ledger', lastSummary });
       } else if (ev.t === 'destitute') {
         if (!state.ending) open({ kind: 'destitute' });
@@ -356,6 +393,9 @@ export class GameUI {
       case 'guild':
         parts.push(this.renderGuild(state));
         break;
+      case 'stand':
+        parts.push(this.renderStand(state, this.panel.at));
+        break;
       case 'npc':
         parts.push(this.renderNpc(state, this.panel.npcId));
         break;
@@ -421,7 +461,7 @@ export class GameUI {
       k && `<span class="ht-badge ht-badge-good" title="Contract">📜 ${GOOD_INFO[k.good].icon}×${k.qty} → ${DISTRICT_NAME[k.to].split(' ')[0]} · Day ${k.byDay}</span>`,
     ].filter(Boolean).join('');
     const open = featureUnlocked(state, 'map'); // the first road is open: Maryada, map and ledger now mean something
-    const tap = nextTap(state);
+    const tap = nextTap(state, this.assist);
     const btn = (act: string, label: string, cls = '') => `<button class="ht-btn ${cls}" data-act="${act}">${label}</button>`;
     const glow = (t: typeof tap) => (tap === t ? 'ht-glow' : '');
 
@@ -432,7 +472,7 @@ export class GameUI {
             <span class="ht-title-tag">Day ${state.day}/${C.days}</span>
             <span class="ht-pips" title="Watches left today">${pips}</span>
           </div>
-          <div class="ht-sub"><b>${esc(DISTRICT_NAME[state.at])}</b></div>
+          <div class="ht-sub"><b>${esc(DISTRICT_NAME[state.at])}</b> <span class="ht-tier" title="City: ${esc(TIER_INFO[cityTier(state)].name)}">${TIER_INFO[cityTier(state)].mark}</span></div>
           ${badges ? `<div class="ht-row">${badges}</div>` : ''}
         </div>
         <div class="ht-panel ht-hud-card ht-purse">
@@ -514,6 +554,10 @@ export class GameUI {
     if (lock) return lockText(lock);
     const npc = nearby.kind === 'npc' && NPC_PROFILES[nearby.place?.id ?? ''];
     if (npc) return npc.name;
+    if (nearby.kind === 'stand') {
+      const at = nearby.place!.id as DistrictId, own = state.stands[at];
+      return own ? `${PRICING_INFO[own.mode].icon} Your stand` : standOpen(state, at) ? STAND_KIND[STANDS[at].kind].prompt : `🔒 Level ${standLevel(at)}`;
+    }
     if (nearby.kind === 'stall') return stallPanel(state) === 'work' ? '⚒ Work here' : 'Trade';
     return (nearby.wonderId && WONDERS[nearby.wonderId]?.title) || nearby.label;
   }
@@ -525,7 +569,8 @@ export class GameUI {
       if (blk === 'deed_away') return '';
       return `<button class="ht-btn ${w.deeds[0] === id ? 'ht-btn-primary' : 'ht-btn-good'}" data-act="deed" data-deed="${id}" ${blk ? 'disabled' : ''}>${blk === 'deed_done' ? '✓ ' : ''}${deedLabel(id)}</button>`;
     }).join('');
-    const stall = wonderId === 'hemakuta_hill' && featureUnlocked(state, 'hire') ? this.stallButton(state) : '';
+    const stand = wonderId === 'hemakuta_hill' && standOpen(state, 'hampi_bazaar')
+      ? `<button class="ht-btn ht-btn-primary" data-act="open-stand" data-at="hampi_bazaar">${state.stands.hampi_bazaar ? '🌼 Your garland stand' : '🌼 Rent the garland stand'}</button>` : '';
     const jukebox = wonderId === 'musical_hall'
       ? `<div class="ht-box">
           <b>🎵 Strike a pillar</b>
@@ -541,17 +586,10 @@ export class GameUI {
           ${head(esc(w.title))}
           <div>${esc(w.line)}</div>
           ${jukebox}
-          <div class="ht-row">${deeds}${stall}</div>
+          <div class="ht-row">${deeds}${stand}</div>
         </div>
       </div>
     `;
-  }
-
-  private stallButton(state: SimState): string {
-    const def = WORKER.stall_attendant;
-    const pay = `🪙+${def.revMin} every night`;
-    if (state.workers.includes(def.id)) return `<span class="ht-badge ht-badge-good">🌼 Your garland stall · ${pay}</span>`;
-    return `<button class="ht-btn ht-btn-primary" data-act="hire-worker" data-worker="${def.id}" ${hireBlock(state, def.id) ? 'disabled' : ''}>🌼 Open a garland stall · ${gains({ coin: -def.hireCost })} · ${pay}</button>`;
   }
 
   private renderCodex(): string {
@@ -632,25 +670,69 @@ export class GameUI {
       const def = WORKER[w];
       const hired = state.workers.includes(w);
       const blk = hireBlock(state, w);
-      const steady = def.dailyWage === 0;
       return `
         <div class="ht-box ${hired ? 'ht-owned' : ''}">
           <b>${esc(def.name)}</b>
-          <div>${steady ? `🪙+${def.revMin} every night` : `🪙+${def.revMin} to +${def.revMax} a night<br/>wage 🪙−${def.dailyWage}, always`}</div>
+          <div>🪙+${def.revMin} to +${def.revMax} a night<br/>wage 🪙−${def.dailyWage}, always</div>
           ${
             hired
-              ? `<button class="ht-btn" data-act="fire-worker" data-worker="${w}">${steady ? 'Close' : 'Let go'}</button>`
-              : `<button class="ht-btn ht-btn-primary" data-act="hire-worker" data-worker="${w}" ${blk ? 'disabled' : ''}>${blk === 'licence' ? `🔒 ★${def.minMaryada}` : `${steady ? 'Open' : 'Hire'} · ${gains({ coin: -def.hireCost })}`}</button>`
+              ? `<button class="ht-btn" data-act="fire-worker" data-worker="${w}">Let go</button>`
+              : `<button class="ht-btn ht-btn-primary" data-act="hire-worker" data-worker="${w}" ${blk ? 'disabled' : ''}>${blk === 'licence' ? `🔒 ★${def.minMaryada}` : `Hire · ${gains({ coin: -def.hireCost })}`}</button>`
           }
         </div>
       `;
     }).join('');
+    const stands = RING.filter((d) => state.stands[d] || (d === state.at && standOpen(state, d))).map((d) => {
+      const own = state.stands[d];
+      return `<button class="ht-btn ${own ? 'ht-owned' : 'ht-btn-primary'}" data-act="open-stand" data-at="${d}">${own ? PRICING_INFO[own.mode].icon : '➕'} ${SHORT_DISTRICT[d]}</button>`;
+    }).join('');
     return modal(`
       ${head(cards ? 'Work &amp; Hire' : 'Work', `${ICON.coin} <b>${state.cash}</b> · ${ICON.watch} <b>${state.watches}/${C.watches}</b>`)}
       <button class="ht-btn ht-btn-good ht-big" data-act="do-work" ${state.watches < 1 ? 'disabled' : ''}>⚒ ${job} · ${gains({ watches: 1, coin: workWage(state) })}</button>
+      ${stands ? `<div class="ht-row ht-tight"><b>🧺 Stands</b>${stands}</div>` : ''}
       ${cards ? `<div class="ht-grid-2">${cards}</div>` : ''}
       ${payrollCost(state) ? `<div class="ht-sub">Keep 🪙<b>${dailyCost(state) + payrollCost(state)}</b> tonight, or unpaid helpers walk out.</div>` : ''}
     `);
+  }
+
+  /** One stand, whoever holds it: the rent, tender or auction that gives it out, or the prices its keeper sets. */
+  private renderStand(state: SimState, at: DistrictId): string {
+    const { kind, price, dues } = STANDS[at];
+    const own = state.stands[at];
+    const shell = (...body: string[]) => modal(head(`🧺 ${STAND_NAME[at]}`, `${ICON.coin} <b>${state.cash}</b> · ${ICON.maryada} <b>${state.maryada}</b>`) + body.join(''), true, 480);
+    const btn = (act: string, label: string, off = false, cls = 'ht-btn-primary', extra = '') => `<button class="ht-btn ${cls}" data-act="${act}" ${extra} ${off ? 'disabled' : ''}>${label}</button>`;
+    if (!standOpen(state, at)) return shell(`<div>🔒 Opens at Level ${standLevel(at)}.</div>`);
+    const opened = this.tender?.at === at && this.tender.day === state.day ? `<b>${this.tender.text}</b>` : '';
+    if (own) {
+      const modes = PRICINGS.map((mode) => {
+        const [lo, hi] = standRange(state, at, mode);
+        const active = own.mode === mode;
+        return btn('pricing', `<span>${PRICING_INFO[mode].icon}</span>${PRICING_INFO[mode].name}<b>🪙${signed(lo - dues)} to ${signed(hi - dues)}</b>${gains({ maryada: PRICING[mode].maryada })}`,
+          own.pledge && mode !== 'fair', `ht-choice ${active ? 'ht-btn-good' : ''}`, `data-at="${at}" data-mode="${mode}" aria-pressed="${active}"`);
+      }).join('');
+      return shell(opened, '<b>Tonight’s prices</b>', `<div class="ht-grid-3">${modes}</div>`, own.pledge ? `<div class="ht-sub">⚖ ${REFUSAL_TEXT.pledge}</div>` : '',
+        `<div class="ht-row ht-end">${btn('close-stand', `Give up · ${gains({ coin: standValue(state, at) })}`, false, '', `data-at="${at}"`)}</div>`);
+    }
+    const line = `<div>${STAND_KIND[kind].line}</div>`;
+    const blk = (cost: number) => (at === state.at ? standBlock(state, cost) : 'deed_away');
+    const [lo, hi] = standRange(state, at, 'volume');
+    if (kind === 'rent') {
+      return shell(line, `<div>Takes 🪙<b>${lo} to ${hi}</b> a night · rent 🪙<b>−${dues}</b></div>`, btn('rent-stand', `Open · ${gains({ coin: -price })} deposit`, !!blk(price), 'ht-btn-primary ht-big'));
+    }
+    const value = standWorth(state, at);
+    const worth = `<div>Worth about 🪙<b>${value}</b> by Day ${C.days}</div>`;
+    const sale = state.auction?.at === at ? state.auction : null;
+    if (kind === 'auction' && sale) {
+      const step = auctionStep(at), next = sale.high + step;
+      return shell(
+        `<div class="ht-beat ht-center">🔨 ${AUCTION_RIVAL[at]} <b>🪙${sale.high}</b></div>`, `<div class="ht-center">“${CALLOUTS[Math.round((sale.high - price) / (2 * step))]}”</div>`, worth,
+        `<div class="ht-grid-2">${btn('walk-away', 'Walk away', false, 'ht-big')}${btn('raise', `Bid 🪙${next} (+${step})`, state.cash < next, `ht-big ${next > value ? 'ht-btn-danger' : 'ht-btn-primary'}`)}</div>`);
+    }
+    if (blk(0)) return shell(line, opened, `<div>${REFUSAL_TEXT[blk(0)!]}</div>`);
+    if (kind === 'auction') return shell(line, worth, btn('open-auction', `🔨 Face the ${AUCTION_RIVAL[at]} · from 🪙${price}`, !!blk(price + auctionStep(at)), 'ht-btn-primary ht-big'));
+    return shell(line, `<div>Worth about 🪙<b>${value}</b> by Day ${C.days} <span class="ht-sub">· against ${TENDER_RIVALS.join(', ')}</span></div>`,
+      btn('pledge', `${this.pledge ? '☑' : '☐'} ⚖ Pledge fair prices · 📜+${tenderScore(state, at, 0, true) - tenderScore(state, at, 0, false)}`, false, this.pledge ? 'ht-btn-good' : '', `aria-pressed="${this.pledge}"`),
+      `<div class="ht-grid-3">${tenderBids(at).map((coin, i) => btn('tender', `<b>Bid 🪙${coin}</b><b>📜 ${tenderScore(state, at, coin, this.pledge)}</b>`, !!blk(coin), 'ht-choice ht-btn-primary', `data-bid="${i}"`)).join('')}</div>`);
   }
 
   private renderGuild(state: SimState): string {
@@ -732,7 +814,7 @@ export class GameUI {
         : locked ? `<span class="ht-sub">${lockText(locked)}</span>`
         : hops === 1 ? `<button class="ht-btn ${gated ? 'ht-btn-danger' : 'ht-btn-primary'} ${d === target ? 'ht-glow' : ''}" data-act="fast-travel" data-to="${d}" ${state.watches < 1 ? 'disabled' : ''}>${gated ? '🚧 Toll' : 'Go'} · ${ICON.watch}1</button>`
         : `<span class="ht-sub">${hops} stops away</span>`;
-      return `<div class="ht-panel ht-map-node ${d === state.at ? 'current' : ''}"><b>${d === target ? '➤ ' : ''}${esc(DISTRICT_NAME[d])}</b>${pills}<div>${btn}</div></div>`;
+      return `<div class="ht-panel ht-map-node ${d === state.at ? 'current' : ''}"><b>${d === target ? '➤ ' : ''}${esc(DISTRICT_NAME[d])}${state.stands[d] ? ' 🧺' : ''}</b>${pills}<div>${btn}</div></div>`;
     }).join('');
     return `
       <div class="ht-map-overlay">
@@ -746,11 +828,12 @@ export class GameUI {
     const spoiled = Object.entries(night?.spoiled ?? {}).filter(([, n]) => n).map(([g, n]) => `−${n} ${GOOD_INFO[g as GoodId].icon}`);
     const doors = (['council', 'voyage', 'survivor'] as const).filter((p) => p !== 'council' || state.day <= C.courtDay).filter((p) => p !== 'voyage' || state.day <= C.voyageTo);
     return modal(`
-      ${head(`Day ${state.day}/${C.days}`, esc(ERA_NAME[era(state.day)]!))}
+      ${head(`Day ${state.day}/${C.days}`, `${TIER_INFO[cityTier(state)].mark} · ${esc(TIER_INFO[cityTier(state)].name)}`)}
       ${
         night
           ? `<div class="ht-box"><b>🌙 Last night</b>
               ${night.payroll.map((p) => `<div>${esc(WORKER[p.worker].name)} <b class="${p.net < 0 ? 'ht-bad' : 'ht-ok'}">🪙${signed(p.net)}</b></div>`).join('')}
+              ${night.stands.map((p) => `<div>🧺 ${SHORT_DISTRICT[p.at]} <b class="${p.net < 0 ? 'ht-bad' : 'ht-ok'}">🪙${signed(p.net)}</b>${p.dues ? ` <span class="ht-sub">${p.take} − ${p.dues}</span>` : ''}</div>`).join('')}
               <div>Food and upkeep <b>🪙−${night.costs}</b></div>
               ${night.walkout ? `<b class="ht-bad">Unpaid helpers left! ${gains({ maryada: -10 })}</b>` : ''}
               ${spoiled.length ? `<b class="ht-bad">Wilted: ${spoiled.join(' ')}</b>` : ''}
@@ -765,6 +848,7 @@ export class GameUI {
       ${featureUnlocked(state, 'hire') ? this.reflections(state) : ''}
       <div class="ht-row">
         ${(['music', 'sfx'] as const).map((bus) => `<button class="ht-btn" data-act="audio" data-bus="${bus}">${bus === 'music' ? 'Music' : 'Effects'} ${'▮'.repeat(this.audio.muted ? 0 : this.audio[bus]).padEnd(3, '▯')}</button>`).join('')}
+        <button class="ht-btn" data-act="assist" title="Movement guide assistance">🧭 ${ASSIST_LABEL[this.assist]}</button>
         <button class="ht-btn" data-act="open-codex">Wonders ${this.discoveredWonders.size}/${WONDER_IDS.length}</button>
         <button class="ht-btn" data-act="toggle-handheld">Pocket Mode</button>
         <button class="ht-btn ht-btn-primary" data-act="close">▶ Go</button>
@@ -883,6 +967,34 @@ export class GameUI {
         if (w) this.cb.onCommand({ t: 'fire', worker: w });
         break;
       }
+      case 'open-stand':
+        this.setPanel({ kind: 'stand', at: target.dataset.at as DistrictId });
+        break;
+      case 'rent-stand':
+        this.cb.onCommand({ t: 'rentStand' });
+        break;
+      case 'pledge':
+        this.pledge = !this.pledge;
+        if (this.lastState) this.render(this.lastState, this.lastNearby);
+        break;
+      case 'tender':
+        this.cb.onCommand({ t: 'tender', bid: Number(target.dataset.bid) as 0 | 1 | 2, pledge: this.pledge });
+        break;
+      case 'open-auction':
+        this.cb.onCommand({ t: 'openAuction' });
+        break;
+      case 'raise':
+        this.cb.onCommand({ t: 'raise' });
+        break;
+      case 'walk-away':
+        this.cb.onCommand({ t: 'walkAway' });
+        break;
+      case 'pricing':
+        this.cb.onCommand({ t: 'pricing', at: target.dataset.at as DistrictId, mode: target.dataset.mode as Pricing });
+        break;
+      case 'close-stand':
+        this.cb.onCommand({ t: 'closeStand', at: target.dataset.at as DistrictId });
+        break;
       case 'pin-music': {
         const cue = (target.dataset.cue || null) as Cue | null;
         this.pinnedCue = cue;
@@ -913,6 +1025,12 @@ export class GameUI {
         this.audio = this.cb.onAudio(bus);
         if (this.lastState) this.render(this.lastState, this.lastNearby);
         this.root.querySelector<HTMLElement>(`[data-act="audio"][data-bus="${bus}"]`)?.focus();
+        break;
+      }
+      case 'assist': {
+        if (this.cb.onCycleAssist) this.assist = this.cb.onCycleAssist();
+        if (this.lastState) this.render(this.lastState, this.lastNearby);
+        this.root.querySelector<HTMLElement>('[data-act="assist"]')?.focus();
         break;
       }
       case 'close':

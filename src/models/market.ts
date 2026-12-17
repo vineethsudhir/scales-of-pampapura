@@ -35,22 +35,26 @@ const mandapa: ModelBuilder = ({ variant, seed } = {}) => {
 
 // Counter coordinates start at the display surface. Leave the goods out
 // beyond the valance so they read even from the elevated street camera.
-function stallFrame(a: PalKey, b: PalKey) {
+function stallFrame(a: PalKey, b: PalKey, owned = false) {
   const k = new Kit(), counter = new Kit();
   k.box(4, .16, 3, 'dressedStone');
   for (const x of [-1.73, 1.73]) {
     for (const z of [-1.23, .66]) {
-      k.box(.15, z < 0 ? 3.04 : 2.56, .15, 'wood', { x, y: .16, z })
-        .box(.23, .36, .23, 'woodDark', { x, y: .16, z });
+      const h = z < 0 ? 3.04 : 2.56;
+      if (owned) k.cyl(.09, .13, h, 'wood', { x, y: .16, z }, 5)
+        .box(.27, .16, .27, 'gold', { x, y: h - .08, z });
+      else k.box(.15, h, .15, 'wood', { x, y: .16, z });
+      k.box(.23, .36, .23, 'woodDark', { x, y: .16, z });
     }
     k.box(.14, .15, 2.24, 'woodDark', { x, y: 2.84, z: -.28, rx: .24 });
   }
   k.box(3.92, .14, .14, 'woodDark', { y: 2.59, z: .69 })
     .box(3.55, .24, .15, 'wood', { y: 1, z: -1.23 });
-  for (let i = 0; i < 8; i++) {
-    const x = -1.75 + i * .5, cloth = i % 2 ? b : a;
-    k.box(.5, .12, 2.4, cloth, { x, y: 2.96, z: -.3, rx: .25 })
-      .prism([[-.25, .28], [-.25, .11], [0, 0], [.25, .11], [.25, .28]], .1, cloth, { x, y: 2.48, z: .86 });
+  const stripes = owned ? 6 : 8, r = 2 / stripes;
+  for (let i = 0; i < stripes; i++) {
+    const x = (2 * i + 1) * r - 2, cloth = i % 2 ? b : a;
+    k.box(2 * r, .12, 2.4, cloth, { x, y: 2.96, z: -.3, rx: .25 })
+      .prism([[-r, .28], [-r, .11], [0, 0], [r, .11], [r, .28]], .1, cloth, { x, y: 2.48, z: .86 });
   }
   counter.box(3.12, .6, .78, 'wood', { y: -.74 })
     .box(3.32, .14, .94, 'woodDark', { y: -.14 });
@@ -71,9 +75,9 @@ function lamp(k: Kit, x: number, y: number, z: number) {
     .ball(.19, 'ochreLight', { x, y: y + .24, z, s: [.72, 1.4, .72], mat: 'glow' }, 0);
 }
 
-function scales(k: Kit, x: number, y: number, z: number) {
+function scales(k: Kit, x: number, y: number, z: number, stem: PalKey = 'woodDark') {
   k.box(1.16, .1, .1, 'gold', { x, y, z })
-    .box(.11, .42, .11, 'woodDark', { x, y, z });
+    .box(.11, .42, .11, stem, { x, y, z });
   for (const dir of sides) {
     const cx = x + dir * .45;
     for (const s of sides) k.box(.08, .41, .08, 'ochreLight', { x: cx + s * .16, y: y - .36, z, rz: s * .4 });
@@ -349,6 +353,103 @@ const warehouse: ModelBuilder = () => {
   return k.finish('warehouse');
 };
 
+const scaffold: ModelBuilder = () => {
+  const k = new Kit();
+  // Return the decks around each pier, keeping the processional axis open.
+  for (const s of sides) {
+    const x = 5.2 * s;
+    k.box(.36, .32, .36, 'sand', { x: 2.6 * s, y: 11.18, z: 3.7 });
+    for (const y of [3.4, 6.8, 10.2]) {
+      k.box(.6, .16, 7.9, 'earth', { x, y });
+      for (const t of sides) {
+        const z = 3.7 * t;
+        k.box(2.6, .16, .6 + y * .06, 'earth', { x: 3.6 * s, y, z: z - y * .03 * t })
+          .box(.14, 4.2, .14, 'wood', { x, y, z, rz: 2.49 * s })
+          .box(.14, 4.2, .14, 'wood', { x: 2.6 * s, y, z, rz: -2.49 * s })
+          .box(.36, .28, .36, 'sand', { x, y: y - .12, z });
+      }
+    }
+    for (const t of sides) {
+      const z = 3.7 * t;
+      for (const px of [x, 2.6 * s]) k.box(.2, 11.5, .2, 'woodDark', { x: px, z });
+      k.box(.14, 10, .14, 'wood', { x, z, y: .1, rx: -.83 * t });
+    }
+  }
+  const x = 1.95, z = 3.6;
+  return k.box(3.8, .24, .26, 'woodDark', { x: 3.5, y: 11.3, z })
+    .cyl(.34, .34, .24, 'ochreDark', { x, y: 11.56, z, rx: quarterTurn })
+    .box(.08, 4, .08, 'sand', { x, y: 7.6, z: 3.85 })
+    .box(.76, .64, .7, 'dressedStone', { x, y: 7, z })
+    .box(.14, .7, .76, 'sand', { x, y: 6.97, z }).finish('tier_scaffold');
+};
+
+const arch: ModelBuilder = () => {
+  const k = new Kit(), flags = new Kit();
+  for (const s of sides) {
+    const x = s * 3;
+    k.box(1, .24, 2, 'granite', { x })
+      .box(.76, .56, 1.36, 'graniteLight', { x, y: .24 })
+      .box(.92, .16, 1.6, 'granite', { x, y: .8 })
+      .cyl(.2, .26, 3.8, 'vermilion', { x, y: .96 })
+      .cone(.36, .5, 'gold', { x, y: 5.5 });
+    for (const y of [1, 1.4, 4.2, 4.5]) k.cyl(.32, .32, .16, 'gold', { x, y }, 6);
+    flags.prism([[-.32, 0], [0, -.6], [.32, 0]], .08, 'gold', { x, y: -1.4, z: .09 })
+      .box(.64, 1.4, .08, 'rose', { x, y: -1.4, z: .09 })
+      .box(.66, .12, .1, 'gold', { x, y: -1.3, z: .09 });
+  }
+  k.box(7, .22, 1, 'gold', { y: 5.3 })
+    .box(6.8, .08, .68, 'vermilion', { y: 5.52 });
+  for (const x of [-2, 0, 2]) {
+    k.cone(.26, .32, 'gold', { x, y: 5.6 }, 6);
+    k.prism([[-1, 0], [-.8, .1], [-.6, .35], [0, .5], [.6, .35], [.8, .1], [1, 0], [1, .7], [-1, .7]],
+      .72, 'vermilion', { x, y: 4.6 });
+    for (let i = -2; i <= 2; i++) flags.prism([[-.2, 0], [0, -.7], [.2, 0]], .08,
+      i % 2 ? 'terracotta' : 'gold', { x: x + i * .4, y: -.1 * i * i });
+  }
+  return k.part('pennants', flags, { y: 5.3, z: .39 }).finish('imperial_banner_arch');
+};
+
+const stand: ModelBuilder = ({ variant } = {}) => {
+  const { k, counter: c } = stallFrame('terracotta', 'gold', true);
+  k.box(3.92, .12, 2.96, 'graniteDark', { y: .16 })
+    .box(.14, .55, .28, 'woodDark', { y: 2.59, z: .76 });
+  // Tilt the guild scales up toward the street camera, above the merchandise.
+  const sign = new Kit().cyl(.76, .76, .1, 'gold', { y: -.7, rx: quarterTurn })
+    .cyl(.68, .68, .04, 'indigo', { y: -.7, z: .1, rx: quarterTurn });
+  scales(sign, 0, -.66, .18, 'gold');
+  k.part('banner', sign, { y: 3.17, z: .86, rx: -.2 });
+  if (variant === 'luxury') {
+    c.box(3.34, .1, .96, 'indigo').box(3.32, .47, .1, 'indigo', { z: .44, y: -.43 })
+      .box(1.4, .1, .7, 'gold', { y: .1 }).box(1.3, .1, .6, 'ink', { y: .14 });
+    for (const s of sides) jar(c, 1.18 * s, .1, 0, true);
+    for (const x of [-.4, 0, .4]) c.ball(.2, x ? 'gemCyan' : 'gemRed', { x, y: .31 }, 0);
+    k.box(4, .14, .14, 'indigo', { y: 2.6, z: .86 });
+  } else if (variant === 'fair') {
+    c.box(.12, .74, .12, 'gold', { x: -1 }).box(.52, .09, .32, 'gold', { x: -1 });
+    scales(c, -1, .74, 0, 'gold');
+    for (let i = 0; i < 4; i++) c.box(1.24, .16, .68, i % 2 ? 'rose' : 'verdigris', { x: .9, y: i * .16 })
+      .box(.12, .17, .7, 'gold', { x: 1.25, y: i * .16 });
+    for (const s of sides) for (let i = 0; i < 6; i++) k.ball(.15, i % 2 ? 'turmeric' : 'terracotta',
+      { x: s * (.61 + i * .25), y: 2.57 - .23 * Math.sin(i * .63), z: .94 }, 0);
+  } else {
+    c.box(3.12, .62, 1.02, 'wood', { y: -.62, z: -.98 });
+    for (let i = -2; i <= 2; i++) {
+      const x = .62 * i;
+      c.cyl(.31, .21, .28, 'terracotta', { x }, 6)
+        .cone(.3, .3, i % 2 ? 'turmeric' : 'vermilion', { x, y: .28 }, 6);
+    }
+    for (const s of sides) {
+      const x = s * .72, z = -.64;
+      c.cyl(.35, .29, .46, 'road', { x, z }, 6)
+        .cyl(.37, .37, .09, 'ochreDark', { x, y: .42, z }, 6)
+        .cone(.34, .32, s > 0 ? 'pepper' : 'turmeric', { x, y: .51, z }, 6);
+      for (const y of [.22, .6]) c.ball(.44, 'sand', { x: s * 1.3, y, z: -.99, s: [1, .6, 1] }, 0);
+      c.cyl(.15, .08, .16, 'road', { x: s * 1.3, y: .8, z: -.99 }, 5);
+    }
+  }
+  return k.part('counter', c, { y: .9, z: .98 }).finish('player_stand');
+};
+
 export const MARKET: BuilderMap<MarketId> = {
   bazaar_mandapa: mandapa,
   stall_spice: spice,
@@ -361,4 +462,7 @@ export const MARKET: BuilderMap<MarketId> = {
   wall_segment: wall,
   guild_hall: guildHall,
   warehouse,
+  tier_scaffold: scaffold,
+  imperial_banner_arch: arch,
+  player_stand: stand,
 };

@@ -1,4 +1,4 @@
-import { C, CHOICES, LEVELS, RING } from '../sim/data.ts';
+import { C, CHOICES, LEVELS, PRICINGS, RING, STANDS, TIER_AT } from '../sim/data.ts';
 import type { DistrictId } from '../sim/data.ts';
 import type { Ending, SimState } from '../sim/engine.ts';
 import { TRACK_LIST } from '../engine/music.ts';
@@ -58,6 +58,13 @@ export function mountDebugMenu(api: DebugBridge) {
             ${LEVELS.map((_, i) => `<button data-d="level" data-v="${i + 1}" style="${btnStyle}${s.level === i + 1 ? 'background:#c4603a;' : ''}">${i + 1}</button>`).join('')}
           </div>
         </div>
+        <div style="margin-bottom:6px;"><b>City Tier</b>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
+            ${TIER_AT.map((level, i) => `<button data-d="level" data-v="${level}" style="${btnStyle}">${['I', 'II', 'III', 'IV'][i]}</button>`).join('')}
+            <button data-d="stands" style="${btnStyle}">All Stands</button>
+            <button data-d="bids" style="${btnStyle}">New Bids</button>
+          </div>
+        </div>
         <div style="margin-bottom:6px;"><b>Teleport</b>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
             ${RING.map((d) => `<button data-d="tp" data-v="${d}" style="${btnStyle}${s.at === d ? 'background:#3fa796;' : ''}">${d.replace('_bazaar', '').replace('_quarter', '')}</button>`).join('')}
@@ -71,7 +78,6 @@ export function mountDebugMenu(api: DebugBridge) {
             <button data-d="mary" data-v="25" style="${btnStyle}">+25 Maryada</button>
             <button data-d="watches" style="${btnStyle}">4 Watches</button>
             <button data-d="oxcart" style="${btnStyle}">Oxcart</button>
-            <button data-d="stall" style="${btnStyle}">Garland Stall</button>
             <button data-d="clean" style="${btnStyle}">Clear Debt/Heat</button>
             <button data-d="day" data-v="20" style="${btnStyle}">Day 20</button>
             <button data-d="day" data-v="22" style="${btnStyle}">Day 22</button>
@@ -115,7 +121,8 @@ export function mountDebugMenu(api: DebugBridge) {
     else if (cmd === 'mary') api.mutate((s) => { s.maryada = Math.min(100, s.maryada + Number(val)); });
     else if (cmd === 'watches') api.mutate((s) => { s.watches = 4; });
     else if (cmd === 'oxcart') api.mutate((s) => { s.cart = 2; });
-    else if (cmd === 'stall') api.mutate((s) => { if (!s.workers.includes('stall_attendant')) s.workers.push('stall_attendant'); });
+    else if (cmd === 'stands') api.mutate((s) => RING.forEach((d, i) => { s.stands[d] ??= { mode: PRICINGS[i % 3]!, paid: STANDS[d].price }; }));
+    else if (cmd === 'bids') api.mutate((s) => { s.bids = []; s.auction = null; });
     else if (cmd === 'clean') api.mutate((s) => { s.loan = null; s.heat = 0; s.destitute = false; s.defaults = 0; });
     else if (cmd === 'day') api.mutate((s) => { s.day = Number(val); s.watches = 4; });
     else if (cmd === 'track') api.setPinnedCue(val ? (val as Cue) : null);

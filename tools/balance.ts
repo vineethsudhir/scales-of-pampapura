@@ -1,7 +1,7 @@
 // Balance harness: plays thousands of full runs per skill profile. Run with: npm run balance
 import * as E from '../src/sim/engine.ts';
-import { GOODS, GOOD, MULT, RING, CARTS, C, CHOICES, DEEDS, OPENS_AT, WORKER } from '../src/sim/data.ts';
-import type { DeedId, GoodId, DistrictId, Path } from '../src/sim/data.ts';
+import { GOODS, GOOD, MULT, RING, CARTS, C, CHOICES, DEEDS, OPENS_AT, STANDS } from '../src/sim/data.ts';
+import type { DeedId, GoodId, DistrictId, Path, Pricing } from '../src/sim/data.ts';
 import { guideGoal } from '../src/world/guide.ts';
 interface Prof {
   skill: number;
@@ -35,6 +35,25 @@ const choose = (s: E.SimState, roll: number, path?: Path) => {
   const id = ids.find((k) => CHOICES[k].path === path) ?? ids[Math.floor(roll * ids.length)];
   return id ? E.dispatch(s, { t: 'choose', id }) : [];
 };
+/** Bids for the stand in this district: careful with cash, and never near what the stand is still worth. */
+function bidForStand(s: E.SimState, p: Prof, D: (c: E.Command) => void) {
+  const { kind, price } = STANDS[s.at];
+  if (E.standBlock(s, price)) return;
+  if (kind === 'rent') { if (s.cash >= price + 60) D({ t: 'rentStand' }); return; }
+  if (p.skill < 0.6 || s.cash < price * 3 || E.standWorth(s, s.at) < price * 1.5) return;
+  if (kind === 'tender') return D({ t: 'tender', bid: 1, pledge: p.rep && s.maryada < C.seatMaryada });
+  D({ t: 'openAuction' });
+  while (s.auction) {
+    const bid = s.auction.high + E.auctionStep(s.at);
+    D({ t: bid <= E.standWorth(s, s.at) * 0.75 && s.cash >= bid * 2 ? 'raise' : 'walkAway' });
+  }
+}
+/** Fair while a name is still wanted, luxury for golden and feast crowds, volume for the rest. */
+function priceStands(s: E.SimState, p: Prof, D: (c: E.Command) => void) {
+  const crowd = E.cityTier(s) === 3 || (s.day >= C.feastFrom && s.day <= C.feastTo);
+  const mode: Pricing = p.rep && s.maryada < C.seatMaryada ? 'fair' : crowd && p.skill > 0.6 ? 'luxury' : 'volume';
+  for (const at of RING) { const own = s.stands[at]; if (own && !own.pledge && own.mode !== mode) D({ t: 'pricing', at, mode }); }
+}
 let ins: Record<string, number> = {};
 function run(seed: number, p: Prof) {
   const s = E.createGame(seed);
@@ -42,11 +61,18 @@ function run(seed: number, p: Prof) {
   const R = () => E.roll(r);
   let w20 = 0,
     desp = 0,
-    deeds = 0;
+    deeds = 0,
+    stands = 0,
+    earned = 0;
   const opened = [0, 0, 0];
   const D = (c: E.Command) => {
     const ev = E.dispatch(s, c);
-    for (const e of ev) if (e.t === 'levelUp') OPENINGS.forEach((l, i) => { if (e.level >= l) opened[i] ||= s.day; });
+    for (const e of ev) {
+      if (e.t === 'levelUp') OPENINGS.forEach((l, i) => { if (e.level >= l) opened[i] ||= s.day; });
+      if (e.t === 'stand') earned += e.coin;
+      if (e.t === 'dayEnded') earned += e.stands.reduce((a, r) => a + r.net, 0);
+    }
+    stands = Math.max(stands, Object.keys(s.stands).length);
     return ev;
   };
   const ok = (c: E.Command) => D(c)[0]?.t !== 'refused';
@@ -63,7 +89,6 @@ function run(seed: number, p: Prof) {
     }
     if (s.level === 1) D({ t: 'work' });
     if (s.level === 2) D({ t: 'buy', good: 'pepper', qty: 3 });
-    if (p.skill >= 0.35 && !s.workers.includes('stall_attendant') && s.cash >= WORKER.stall_attendant.hireCost + 60) D({ t: 'hire', worker: 'stall_attendant' });
     if (p.skill >= 0.6 && !s.workers.includes('porter') && s.cash >= 60) D({ t: 'hire', worker: 'porter' });
     const base = (g: GoodId, d: DistrictId) => GOOD[g].base * MULT[g][RING.indexOf(d)]!;
     const est = (g: GoodId, d: DistrictId) =>
@@ -82,6 +107,7 @@ function run(seed: number, p: Prof) {
     let guard = 0;
     while (s.watches > 0 && !s.ending && guard++ < 8) {
       choose(s, R(), p.path);
+      if (p.skill >= 0.35) bidForStand(s, p, D);
       if (s.at === 'hampi_bazaar' && s.level === 6) D({ t: 'visit', id: 'hemakuta_hill' });
       if (s.at === 'hampi_bazaar' && s.level === 8) D({ t: 'visit', id: 'guild_hall' });
       if (s.at === 'vitthala_bazaar' && s.level === 12) D({ t: 'visit', id: 'musical_hall' });
@@ -171,10 +197,11 @@ function run(seed: number, p: Prof) {
     if (s.ending) break;
     if (s.loan && s.day >= s.loan.dueDay - 1) D({ t: 'repay' });
     if (s.day === 20) w20 = E.netWorth(s);
+    priceStands(s, p, D);
     D({ t: 'endDay' });
   }
   for (const i of s.insights) ins[i] = (ins[i] ?? 0) + 1;
-  return { e: s.ending!, w20, m: s.maryada, desp, ins: s.insights.length, opened, deeds };
+  return { e: s.ending!, w20, m: s.maryada, desp, ins: s.insights.length, opened, deeds, stands, earned };
 }
 /**
  * The beginner who reads nothing: presses the one glowing thing. Green tag: buy. Gold tag: sell. Otherwise follow
@@ -259,6 +286,10 @@ const show = (k: string, p: Prof) => {
     OPENINGS.map((_, k) => q(rs.map((r) => r.opened[k]!), 0.5)).join('/'),
     'jobs',
     q(rs.map((r) => r.deeds), 0.5),
+    'stands',
+    q(rs.map((r) => r.stands), 0.5),
+    'net',
+    q(rs.map((r) => r.earned), 0.5),
   );
   return ins;
 };

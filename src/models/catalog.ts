@@ -57,6 +57,11 @@ export const CATALOG = {
   wall_segment: m('wall_segment', 'B', 'Fort Wall', 8, 1.6, 3.6, 300, { instanced: true }),
   guild_hall: m('guild_hall', 'B', 'Merchant Guild Hall', 9, 7, 6.5, 2800, { parts: ['door'] }),
   warehouse: m('warehouse', 'B', 'Warehouse', 7, 6, 4.5, 1200, { parts: ['door'] }),
+  tier_scaffold: m('tier_scaffold', 'B', 'Timber Scaffolding', 11, 8, 12, 900, { colliders: [] }),
+  imperial_banner_arch: m('imperial_banner_arch', 'B', 'Imperial Festival Arch', 7, 2, 6, 700,
+    { colliders: [], parts: ['pennants'] }),
+  player_stand: m('player_stand', 'B', 'Trader Bazaar Stand', 4, 3, 3.6, 1200,
+    { variants: ['volume', 'fair', 'luxury'], parts: ['counter', 'banner'] }),
   // ---- Agent B: characters.ts
   player_trader: m('player_trader', 'B', 'Trader', 2.4, 6, 2.6, 2600, {
     originZ: -2.4, variants: ['backpack', 'handcart', 'oxcart'], colliders: [box(0, 0, 0.8, 0.8)], parts: [...BODY, 'cargo'] }),

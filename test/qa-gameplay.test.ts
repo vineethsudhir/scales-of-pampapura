@@ -90,9 +90,9 @@ test('QA Level 1: fresh game is debt-free, locked to Hampi Bazaar, starter goods
 // ---------------------------------------------------------------------------
 
 test('QA progression: featureUnlocked is the panel table, and the sim refuses exactly what it hides', () => {
-  const want: Record<Feature, number> = { map: 3, cart: 4, hire: 5, endow: 5, contracts: 7, credit: 10 };
+  const want: Record<Feature, number> = { map: 3, cart: 4, hire: 5, endow: 5, stands: 5, contracts: 7, credit: 10, auctions: 10 };
   assert.deepEqual(FEATURE, want);
-  const cmd = { cart: { t: 'upgradeCart' }, hire: { t: 'hire', worker: 'stall_attendant' }, endow: { t: 'endow' }, contracts: { t: 'acceptContract' }, credit: { t: 'borrow', amount: 50 } } as const;
+  const cmd = { cart: { t: 'upgradeCart' }, hire: { t: 'hire', worker: 'porter' }, endow: { t: 'endow' }, stands: { t: 'rentStand' }, contracts: { t: 'acceptContract' }, credit: { t: 'borrow', amount: 50 } } as const;
   for (let level = 1; level <= 20; level++) {
     const s = () => rich(1, { level, cart: 0 });
     for (const [f, c] of Object.entries(cmd) as [keyof typeof cmd, (typeof cmd)[keyof typeof cmd]][]) {
@@ -535,7 +535,7 @@ test('QA audio UI: Ledger holds both volume buttons, the HUD gains no button, an
 });
 
 // ---------------------------------------------------------------------------
-// 7. Quiet start, monument deeds and the hilltop stall (Issue #2)
+// 7. Quiet start, monument deeds and Hemakuta's stair (Issue #2)
 // ---------------------------------------------------------------------------
 
 const ECONOMICS = /capital|arbitrage|insight|reflection|labou?r|liquidity|leverage|opportunity cost|employer|modern|lesson|econom/i;
@@ -607,36 +607,7 @@ test('QA deeds: every deed is offered by a monument standing in each of its dist
   }
 });
 
-test('QA stall: 90p buys exactly 12p every night in every era, no loss day, no walkout, +1 Maryada', () => {
-  const def = WORKER.stall_attendant;
-  const s = Object.assign(createGame(1), { level: 5, cash: def.hireCost + 20, day: 5 });
-  const worth = netWorth(s);
-  assert.deepEqual(dispatch(s, { t: 'hire', worker: def.id }), [{ t: 'hired', worker: def.id }]);
-  assert.equal(netWorth(s), worth, 'the pitch is an asset, so opening it never sets a goal back');
-  while (!s.ending) {
-    const m = s.maryada;
-    s.cash = C.living; // a bare purse
-    const ev = dispatch(s, { t: 'endDay' });
-    assert.deepEqual(dayEnded(ev).payroll, [{ worker: def.id, revenue: 12, wage: 0, net: 12 }]);
-    assert.equal(dayEnded(ev).walkout, false);
-    assert.equal(s.maryada, Math.min(100, m + 1));
-  }
-  assert.equal(s.ending, 'chandragiri');
-  assert.ok(!s.insights.includes('employer_risk'));
-});
-
-test('QA stall: when payroll fails the paid workers leave and the stall stays', () => {
-  const s = rich(1, { cash: 0, cart: 0, maryada: 50, workers: ['stall_attendant', 'caravan_agent'] });
-  const at = { ...s, rng: 0 };
-  let seen = false;
-  for (let seed = 1; seed <= 50; seed++) {
-    const t: SimState = JSON.parse(JSON.stringify({ ...at, rng: seed }));
-    if (dayEnded(dispatch(t, { t: 'endDay' })).walkout) { seen = true; assert.deepEqual(t.workers, t.destitute ? [] : ['stall_attendant']); }
-  }
-  assert.ok(seen);
-});
-
-test('QA stall: the hill stair climbs from the road to the terrace, where the shrine panel opens', () => {
+test('QA hill: the stair climbs from the road to the terrace, where the shrine panel opens', () => {
   const hill = PLACES.find((p) => p.m === 'hemakuta_hill')!;
   const c = new PlayerController('hampi_bazaar');
   c.x = hill.x + 8; c.z = hill.z;
@@ -652,11 +623,14 @@ test('QA stall: the hill stair climbs from the road to the terrace, where the sh
   assert.equal(c.findNearestInteractable('hampi_bazaar')?.wonderId, 'hemakuta_hill');
 
   const { root, ui } = mkUi();
-  for (const [level, workers, want] of [[4, [], /^(?!.*stall_attendant)(?!.*garland stall)/s], [5, [], /data-worker="stall_attendant"[^>]*>🌼 Open a garland stall · .*−90 · .*\+12 every night/], [5, ['stall_attendant'], /Your garland stall · .*\+12 every night/]] as const) {
-    ui.setPanel({ kind: 'wonder', wonderId: 'hemakuta_hill' }, rich(1, { level, workers: [...workers] }));
+  for (const [level, stands, want] of [
+    [4, {}, /^(?!.*garland stand)/s], [5, {}, /data-act="open-stand" data-at="hampi_bazaar">🌼 Rent the garland stand/],
+    [5, { hampi_bazaar: { mode: 'fair', paid: 40 } }, /data-act="open-stand" data-at="hampi_bazaar">🌼 Your garland stand/],
+  ] as const) {
+    ui.setPanel({ kind: 'wonder', wonderId: 'hemakuta_hill' }, rich(1, { level, stands: structuredClone(stands) }));
     assert.match(root.innerHTML, want);
-    ui.setPanel({ kind: 'work' }, rich(1, { level, workers: [...workers] }));
-    assert.equal(root.innerHTML.includes('Hilltop Garland Stall'), level >= 5, 'also in Work & Hire');
+    ui.setPanel({ kind: 'work' }, rich(1, { level, stands: structuredClone(stands) }));
+    assert.equal(root.innerHTML.includes('data-act="open-stand"'), level >= 5, 'also in Work & Hire');
   }
 });
 

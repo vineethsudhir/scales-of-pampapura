@@ -1,7 +1,17 @@
 import * as THREE from 'three';
 import { buildModel } from '../models/index.ts';
 import { rng } from '../models/kit.ts';
-import type { DistrictId } from '../sim/data.ts';
+import type { DistrictId, Tier } from '../sim/data.ts';
+
+/** Per city tier: the share of each district's people who are out, how fast they walk, and how often they stop to look. */
+export const CROWD: Record<Tier, { share: number; pace: number; browse: number }> = {
+  1: { share: 0.4, pace: 0.9, browse: 1 },
+  2: { share: 0.7, pace: 1, browse: 1 },
+  3: { share: 1, pace: 1.05, browse: 1.15 },
+  4: { share: 0.55, pace: 1.25, browse: 0.35 }, // heads down, hurrying home
+};
+/** Caravans from the coast come brisker in the golden years. */
+const CARAVAN_PACE = 1.3;
 
 interface Waypoint {
   x: number;
@@ -21,6 +31,9 @@ interface DistrictCrowdGraph {
 
 interface CrowdWalker {
   group: THREE.Group;
+  /** 0 to 1 within the district: out on the street while below the tier's share */
+  rank: number;
+  foreign: boolean;
   nodes: readonly Waypoint[];
   from: number;
   to: number;
@@ -155,7 +168,7 @@ function lerpAngle(a: number, b: number, t: number): number {
 
 export interface CrowdRig {
   group: THREE.Group;
-  update(dt: number, era: number): void;
+  update(dt: number, tier: Tier): void;
 }
 
 export function buildCrowds(): CrowdRig {
@@ -198,6 +211,8 @@ export function buildCrowds(): CrowdRig {
 
       walkers.push({
         group: model,
+        rank: i / spec.count,
+        foreign: variant === 'foreigner',
         nodes: spec.nodes,
         from,
         to,
@@ -225,11 +240,11 @@ export function buildCrowds(): CrowdRig {
 
   return {
     group,
-    update(dt: number, era: number) {
-      const activeCount = era === 3 ? Math.floor(walkers.length * 0.65) : walkers.length;
+    update(dt: number, tier: Tier) {
+      const { share, pace, browse } = CROWD[tier];
       for (let i = 0; i < walkers.length; i++) {
         const w = walkers[i]!;
-        const visible = i < activeCount;
+        const visible = w.rank < share;
         w.group.visible = visible;
         if (!visible) continue;
 
@@ -269,14 +284,14 @@ export function buildCrowds(): CrowdRig {
           w.speed = w.baseSpeed * (0.85 + rand() * 0.3);
 
           // Pause to browse stalls, admire monuments, or chat with a nearby idle shopper
-          const poiChance = arrived.poi ? 0.52 : 0.16;
+          const poiChance = (arrived.poi ? 0.52 : 0.16) * browse;
           if (rand() < poiChance) {
             w.wait = 1.4 + rand() * 3.4;
             // Check if another nearby walker is standing still to face & chat
             let chatAngle: number | null = null;
-            for (let j = Math.max(0, i - 14); j < Math.min(activeCount, i + 14); j++) {
-              if (j === i) continue;
+            for (let j = Math.max(0, i - 14); j < Math.min(walkers.length, i + 14); j++) {
               const o = walkers[j]!;
+              if (j === i || !o.group.visible) continue;
               if (o.wait > 0.5 && Math.hypot(o.x - w.x, o.z - w.z) < 2.4) {
                 chatAngle = Math.atan2(o.x - w.x, o.z - w.z);
                 o.lookTarget = Math.atan2(w.x - o.x, w.z - o.z);
@@ -292,9 +307,9 @@ export function buildCrowds(): CrowdRig {
         // Mild personal-space steering so passersby step naturally around each other
         let steerX = dx / (dist || 1);
         let steerZ = dz / (dist || 1);
-        for (let j = Math.max(0, i - 12); j < Math.min(activeCount, i + 12); j++) {
-          if (j === i) continue;
+        for (let j = Math.max(0, i - 12); j < Math.min(walkers.length, i + 12); j++) {
           const o = walkers[j]!;
+          if (j === i || !o.group.visible) continue;
           const rx = w.x - o.x;
           const rz = w.z - o.z;
           const d2 = rx * rx + rz * rz;
@@ -306,7 +321,8 @@ export function buildCrowds(): CrowdRig {
           }
         }
         const sLen = Math.hypot(steerX, steerZ) || 1;
-        const step = Math.min(dist, w.speed * dt);
+        const speed = w.speed * pace * (tier === 3 && w.foreign ? CARAVAN_PACE : 1);
+        const step = Math.min(dist, speed * dt);
         w.x += (steerX / sLen) * step;
         w.z += (steerZ / sLen) * step;
         w.heading = lerpAngle(w.heading, Math.atan2(steerX, steerZ), Math.min(1, dt * 6.5));
@@ -315,7 +331,7 @@ export function buildCrowds(): CrowdRig {
         w.group.position.z = w.z;
         w.group.rotation.y = w.heading;
 
-        w.phase += dt * w.speed * 3.4;
+        w.phase += dt * speed * 3.4;
         const swing = Math.sin(w.phase) * 0.48;
         if (w.legL) w.legL.rotation.x = swing;
         if (w.legR) w.legR.rotation.x = -swing;

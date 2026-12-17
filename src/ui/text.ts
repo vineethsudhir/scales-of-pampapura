@@ -1,5 +1,5 @@
 import { CHOICES, DEEDS, FEATURE, GOOD, GOODS, OPENS_AT, RING } from '../sim/data.ts';
-import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, Path, Tally } from '../sim/data.ts';
+import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, Path, Pricing, StandKind, Tally, Tier } from '../sim/data.ts';
 import { levelGoals, pathOf } from '../sim/engine.ts';
 import type { Ending, Goal, InsightId, SimState } from '../sim/engine.ts';
 
@@ -15,7 +15,10 @@ export const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 export const gains = (g: { coin?: number; maryada?: number; heat?: number; watches?: number }) =>
   [g.watches && `${ICON.watch}${g.watches}`, g.coin && ICON.coin + signed(g.coin), g.maryada && ICON.maryada + signed(g.maryada), g.heat && ICON.heat + signed(g.heat)].filter(Boolean).join(' ');
 
-export const ERA_NAME: Record<number, string> = { 1: 'Before the Crown', 2: 'The Golden Age', 3: 'The Long Dusk' };
+export const TIER_INFO: Record<Tier, { mark: string; name: string }> = {
+  1: { mark: '🏛 I', name: 'Timber & Scaffolds' }, 2: { mark: '🏛 II', name: 'Coronation Boom' },
+  3: { mark: '🏛 III', name: 'Golden Metropolis' }, 4: { mark: '🏛 IV', name: 'The Long Dusk' },
+};
 
 export const GOOD_INFO: Record<GoodId, { icon: string; name: string; note?: string }> = {
   betel: { icon: '🍃', name: 'Betel', note: 'wilts overnight' },
@@ -29,6 +32,25 @@ export const GOOD_INFO: Record<GoodId, { icon: string; name: string; note?: stri
 export const DISTRICT_NAME: Record<DistrictId, string> = {
   hampi_bazaar: 'Hampi Bazaar', krishna_bazaar: 'Krishna Bazaar', pan_supari: 'Pan Supari & Royal Centre',
   moorish_quarter: 'Moorish Quarter', vitthala_bazaar: 'Vitthala Bazaar', soolai_bazaar: 'Soolai Bazaar',
+};
+
+// ---------- the six stands: who lets them out, and the prices a trader can set ----------
+export const STAND_NAME: Record<DistrictId, string> = {
+  hampi_bazaar: 'Hemakuta Garland Stand', krishna_bazaar: 'Canal Cloth Stand', pan_supari: 'Royal Betel Stand',
+  moorish_quarter: 'Caravan Road Stand', vitthala_bazaar: 'Chariot Street Stand', soolai_bazaar: 'Gem Row Stand',
+};
+export const STAND_KIND: Record<StandKind, { prompt: string; line: string }> = {
+  rent: { prompt: '🧺 Stand to rent', line: 'Pilgrims come and go; the rent comes every night.' },
+  tender: { prompt: '📜 Sealed tender', line: 'One sealed bid: the guild weighs your coin and your name.' },
+  auction: { prompt: '🔨 Open auction', line: 'Bid aloud, and know when to walk away.' },
+};
+/** Who bids against the trader: the guild's two regulars, or the one loud rival at an auction. */
+export const TENDER_RIVALS = ['Bellary Syndicate', 'Chetti Guild'] as const;
+export const AUCTION_RIVAL: Partial<Record<DistrictId, string>> = { moorish_quarter: 'Hormuz Factor', vitthala_bazaar: 'Goan Syndicate' };
+/** What the rival shouts with each of his bids, first to last. */
+export const CALLOUTS = ['A fair corner. I open!', 'My ship paid for bigger corners than this!', 'My last word, and my uncle will weep!'] as const;
+export const PRICING_INFO: Record<Pricing, { icon: string; name: string }> = {
+  volume: { icon: '⚡', name: 'Volume' }, fair: { icon: '⚖', name: 'Fair' }, luxury: { icon: '✨', name: 'Luxury' },
 };
 
 export const EVENT_TEXT: Record<string, { rumour: string; happened: string }> = {
@@ -236,7 +258,7 @@ export const LOCK_LEVEL: Record<DistrictLock, number> = {
 };
 export const isLock = (reason: string): reason is DistrictLock => reason in LOCK_LEVEL;
 export const lockText = (lock: DistrictLock) => `🔒 Level ${LOCK_LEVEL[lock]}`;
-const FEATURE_CHIP: Partial<Record<Feature, string>> = { cart: '🛒 Carts', hire: '🤝 Helpers', contracts: '📜 Contracts', credit: '🏦 Loans' };
+const FEATURE_CHIP: Partial<Record<Feature, string>> = { cart: '🛒 Carts', hire: '🤝 Helpers', stands: '🧺 Stands', contracts: '📜 Contracts', credit: '🏦 Loans', auctions: '🔨 Auctions' };
 /** What a new level brings, as chips on its card. Derived from the sim's own tables. */
 export const levelOpens = (level: number): string[] => level === 1 ? [] : [
   ...RING.filter((d) => OPENS_AT[d] === level).map((d) => `🔓 ${DISTRICT_NAME[d].split(' &')[0]}`),
@@ -278,6 +300,9 @@ export const INSIGHT_TEXT: Record<InsightId, { title: string; lesson: string; mo
   monopoly_preemption: { title: 'State Pre-emption', lesson: 'One buyer, and he owns the army.', modern: 'a price is only free when someone else may bid.' },
   carrying_cost: { title: 'Carrying Cost', lesson: 'Stock is not savings: betel rots and horses eat.', modern: 'warehouses, waste and delay all cost money.' },
   asymmetric_information: { title: 'Asymmetric Information', lesson: 'Someone knew that ship was not coming.', modern: 'ask who profits when you believe a rumour.' },
+  fixed_overhead: { title: 'Fixed Overhead', lesson: 'The rent comes whether or not the pilgrims do.', modern: 'a busy shop still fails when rent eats the margin.' },
+  sealed_bid: { title: 'Sealed Bidding', lesson: 'A good name is worth coin in a sealed envelope.', modern: 'contracts go to trust as well as to price.' },
+  winners_curse: { title: 'The Winner’s Curse', lesson: 'Whoever wins an auction has guessed the highest, and often too high.', modern: 'set your limit before the bidding starts.' },
   social_capital: { title: 'Social Capital', lesson: 'No coin opened the gem guild; kept promises did.', modern: 'a good credit record opens doors that cash cannot.' },
 };
 
@@ -305,6 +330,10 @@ export const REFUSAL_TEXT: Record<string, string> = {
   max: 'No cart is grander than yours.',
   contract: 'Not possible now.',
   choice: 'That road has closed.',
+  stand: 'No such bid to make here.',
+  stand_owned: 'This stand is already yours.',
+  stand_tried: 'One bid a day. Try again tomorrow.',
+  pledge: 'You pledged fair prices to the guild.',
   deed_done: 'Done for today.',
   deed_away: 'You must be there.',
   porter: 'No daylight left.',

@@ -14,7 +14,7 @@ import * as T from '../src/ui/text.ts';
 import { GameUI } from '../src/ui/ui.ts';
 import type { ActivePanel, UiCallbacks } from '../src/ui/ui.ts';
 import { WONDERS } from '../src/ui/wonders.ts';
-import { arrowPoint, guideGoal, guidePoint, nextTap, stallPanel } from '../src/world/guide.ts';
+import { arrowPoint, guideGoal, guidePoint, isUnlockLevel, nextTap, parseAssistMode, showMoveGuide, stallPanel } from '../src/world/guide.ts';
 
 /** One side taken at each of the first `n` crossroads. */
 const TAKEN: ChoiceId[] = ['patron', 'scribe', 'waterworks', 'oath'];
@@ -120,7 +120,7 @@ test('levels: the season is plain JSON and replays the same, choices and all', (
   };
   assert.deepEqual(run(true), run(false));
   assert.equal(run(false).choices.length, 4);
-  assert.match(readFileSync('src/main.ts', 'utf8'), /hampi\.save\.v4/);
+  assert.match(readFileSync('src/main.ts', 'utf8'), /hampi\.save\.v5/);
 });
 
 test('dev: jump to any level 1 to 20 lands on a day that keeps it there', () => {
@@ -449,6 +449,8 @@ test('copy guard: no line the game says by itself is longer than 14 words, or mo
   for (const [id, e] of Object.entries(T.EVENT_TEXT)) add(id, e.happened);
   for (const [id, n] of Object.entries(T.NPC_PROFILES)) add(id, ...n.greetings);
   for (const [id, r] of Object.entries(T.REFUSAL_TEXT)) add(id, r);
+  for (const [id, k] of Object.entries(T.STAND_KIND)) add(id, k.line, k.prompt);
+  add('auction', ...T.CALLOUTS);
   for (const [where, line] of lines) assert.ok(words(line) <= T.MAX_WORDS, `${where}: ${words(line)} words: ${line}`);
 });
 
@@ -458,13 +460,14 @@ test('copy guard: headlines, tasks and buttons are labels, not sentences', () =>
     assert.ok(words(task) <= 5, task);
   }
   for (const c of ALL) assert.ok(words(T.CHOICE_TEXT[c].label) <= 4, c);
-  for (const t of Object.values(T.DEED_TEXT)) assert.ok(words(t) <= 4, t);
+  for (const t of [...Object.values(T.DEED_TEXT), ...Object.values(T.STAND_NAME), ...Object.values(T.TIER_INFO).map((i) => i.name)]) assert.ok(words(t) <= 4, t);
 });
 
 test('copy guard: every panel stays a glance, not a page', () => {
-  const limit: Partial<Record<ActivePanel['kind'], number>> = { story: 55, npc: 45, wonder: 45, gate: 50, work: 75, trade: 75, guild: 90, ledger: 110, map: 60, ending: 70, destitute: 35 };
+  const limit: Partial<Record<ActivePanel['kind'], number>> = { story: 55, npc: 45, wonder: 45, gate: 50, work: 75, trade: 75, guild: 90, stand: 45, ledger: 110, map: 60, ending: 70, destitute: 35 };
   const panels: ActivePanel[] = [
     { kind: 'story' }, { kind: 'trade' }, { kind: 'work' }, { kind: 'guild' }, { kind: 'ledger' }, { kind: 'map' }, { kind: 'destitute' }, { kind: 'ending' },
+    ...RING.map((at): ActivePanel => ({ kind: 'stand', at })),
     { kind: 'npc', npcId: 'allasani_peddana' }, { kind: 'npc', npcId: 'marco_aniello_ferraro' }, { kind: 'wonder', wonderId: 'hemakuta_hill' }, { kind: 'wonder', wonderId: 'gopuram_virupaksha' },
   ];
   let worst = '';
@@ -493,6 +496,30 @@ test('levels: goal strip counts the real goal', () => {
   assert.equal(T.goalText(at(1)), '0/1');
   assert.equal(T.goalText(at(6)), '', 'a place to visit needs no number');
   assert.equal(levelGoals(at(18)).length, 0);
+});
+
+test('assist modes: Smart boosts on unlock levels, tapers on repeat levels, and respects Full/Hints/Off', () => {
+  assert.equal(parseAssistMode(null), 'adaptive');
+  assert.equal(parseAssistMode('invalid'), 'adaptive');
+  assert.equal(parseAssistMode('minimal'), 'minimal');
+  // Unlock levels keep continuous movement arrow in Smart mode
+  for (const lv of [1, 2, 3, 5, 6, 8, 10, 11, 12, 18]) {
+    assert.equal(isUnlockLevel(lv), true);
+    assert.equal(showMoveGuide({ level: lv }, 'adaptive', 0), true);
+  }
+  // Routine repeat trading levels taper off once the entry pulse fades, and re-show on pulse
+  for (const lv of [4, 9, 13, 15, 17]) {
+    assert.equal(isUnlockLevel(lv), false);
+    assert.equal(showMoveGuide({ level: lv }, 'adaptive', 0), false);
+    assert.equal(showMoveGuide({ level: lv }, 'adaptive', 2), true);
+    assert.equal(showMoveGuide({ level: lv }, 'full', 0), true);
+    assert.equal(showMoveGuide({ level: lv }, 'minimal', 5), false);
+    assert.equal(showMoveGuide({ level: lv }, 'off', 5), false);
+  }
+  // Off and Hints suppress HUD next-tap glow
+  assert.equal(nextTap(at(1), 'off'), null);
+  assert.equal(nextTap(at(1), 'minimal'), null);
+  assert.equal(nextTap(at(1), 'adaptive'), 'work');
 });
 
 test('price hints: trade and map show cheap/dear cues only across unlocked districts', () => {
