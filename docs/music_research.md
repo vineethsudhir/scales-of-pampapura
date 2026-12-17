@@ -29,11 +29,11 @@ Domingo Paes, visiting around 1520, describes women playing “trumpets and drum
 
 | Setting and reference | Audible detail and interpretation |
 | --- | --- |
-| Devotional singing and **tanpura** or tamburi | The sustained tonic lets a small pitch movement carry meaning. Overlapping low Sa, Pa and upper Sa plucks with slightly differing frequencies suggest the shimmer of resonating strings. The modern concert tanpura is a timbral guide. |
-| A **Saraswati veena** and **venu** at close range | On a fretted veena, pulling a string across the fret can bend the pitch continuously. *Gamaka* includes characteristic turns and oscillations as well as slides. Selected adjacent notes get a brief pull. A bamboo flute answers with a little air, a soft onset and delayed vibrato. Present-day veena construction cannot be inferred from the traveller’s word “viols”. |
-| Processional **nagaswaram** and **tavil** | The projecting double reed and forceful barrel drum of living South Indian temple practice suggest outdoor reach. They inform the contrast between public ceremony and the quieter salon. A sustained reed would compete with dialogue, so the game gives the wind line to the venu. |
+| Devotional singing and **tanpura** or tamburi | The sustained tonic lets a small pitch movement carry meaning. A 10-partial harmonic wave tuned Pa–Sa–Sa–low Sa with a resonant *jivari* filter sweep suggests resonating strings. The modern concert tanpura is a timbral guide. |
+| A **Saraswati veena** and **venu** at close range | On a fretted veena, pulling a string across the fret can bend the pitch continuously. *Gamaka* includes *jaru* slides between nearby swaras and *kampita* oscillations on sustained notes. A bamboo flute answers with a little air, a soft onset and delayed vibrato. Present-day veena construction cannot be inferred from the traveller’s word “viols”. |
+| Processional **nagaswaram** and **kombu / tiruchinnam** | The projecting double reed and ceremonial curved horn of South Indian temple and court practice give the capital outdoor reach. Three parallel bandpass formants model the nasal reed, while a scooping three-oscillator horn calls on Sa–Pa–high Sa so it fits every raga. |
 | **Maddale**, **mridangam** and bronze **manjira** or talam | These regional drum traditions have distinct techniques. The score draws on the paired heads of the mridangam, a low bending *thoppi* and the pitched *valantalai*. Two brief, unevenly spaced metallic partials and filtered noise suggest small hand cymbals marking time. |
-| Mahanavami at the Royal Centre | A low **nagada**-like kettledrum sounds sparingly under the veena. Nuniz’s carried drum inspires its spacing. The source does not identify that drum as a nagada or specify the festival pattern. |
+| Mahanavami & Imperial Court (**bheri** and **nagara**) | A dual-sine + filtered-slap **bheri** great drum (carried on laptop and phone speakers alike) and swelling **nagara** transition rolls ground the imperial procession and adaptive grandeur layers. Nuniz’s carried drum inspires the spacing. |
 
 ## The Deccan and the sea roads
 
@@ -41,24 +41,21 @@ Paes puts a Friday fair close to the “Moorish quarter”, mentions dried sea f
 
 The short, firm attack takes cues from **plucked rabab** traditions in the Indo-Persian world and the plectrum of the **oud** [5]. These are different lutes. The alternating accents on half-beat slots 1, 4, 7, 9, 11 and 14 suggest a port tavern dance brought inland. This is an imagined rhythm. Hampi was inland, and the chronicles provide no tavern tune for Vitthala.
 
-With Sa set to C, Mayamalavagowla and the modern Hindustani **Bhairav** share a pitch outline. The first four pitches C–D♭–E–F also recall **jins Hijaz**. A player of Hijaz may narrow the central interval, and Bhairav has distinctive oscillations on Ri and Dha [3, 5]. The comparison concerns intervals only. Characteristic phrases, intonation and melodic direction distinguish these traditions. The game uses the same tonic across town so the drone can continue through the crossing.
+With Sa set to D (293.66 Hz), Mayamalavagowla and the modern Hindustani **Bhairav** share a pitch outline. The first four pitches D–E♭–F♯–G also recall **jins Hijaz**. A player of Hijaz may narrow the central interval, and Bhairav has distinctive oscillations on Ri and Dha [3, 5]. The comparison concerns intervals only. Characteristic phrases, intonation and melodic direction distinguish these traditions. The game uses the same tonic across town so the drone can continue through the crossing.
 
-## Six cues for a long trading session
+## Five evolving cues for a long trading session
 
-A raga includes characteristic motion, emphasis and ornament. The note names below describe the limited pitch material the synthesizer uses, with C as a convenient movable Sa. The moods are dramatic choices for this game.
+A raga includes characteristic motion, emphasis and ornament. All cues share Sa = D4 (293.66 Hz) in equal temperament. Each cue opens once with a free-time **alap** (drone and lead only), then loops 16 bars arranged in four-bar **A / B / C / D** sections (80–107 seconds per full pass), always resolving D back to Sa. As the player's stage, net worth, and *Maryada* grow (Grandeur tiers 0–3), ceremonial layers (nagaswaram lead on D, bheri pulses, kombu fanfare, nagara rolls) enter cleanly on bar boundaries, alongside short ducked stingers for stage unlocks, Sunka toll crossings, and endings.
 
-| Place or time | Palette and beats per minute | Phrase to listen for |
+| Cue & setting | Raga · BPM · Form | Pass length & role |
 | --- | --- | --- |
-| Museum table | Mohanam · C D E G A · 76 | C–E–G opens out to A and folds back to E. The flute fills the space after the answer. No drums. |
-| Hampi and Krishna bazaars | Mohanam · 108 | E–G–A, a gap, then G–E–D–C–D. The gap makes room for the drum. Two short pickup notes lead back into the call. |
-| Pan Supari and Royal Centre | Kalyani · C D E F♯ G A B · 98 | A broad C–E–G call curls through F♯ back to G. Kettledrum accents evoke Mahanavami throughout this district, including its Golden Age court days. |
-| Moorish Quarter and Vitthala | Mayamalavagowla · C D♭ E F G A♭ B · 112 | Short lute strokes climb D♭–E–F and turn back. The upper answer reaches B–C before descending. |
-| Soolai Bazaar | Hamsadhwani · C D E G B · 92 | B leans up to C where the market tune would use A. Quiet drum strokes leave the ornament exposed. |
-| Dusk, night and Era III | Shivaranjani · C D E♭ G A · 80 | The market’s E falls to E♭. Long flute notes cross a sparse descending answer. Dusk retains one low pulse per cycle. Night and the Long Dusk leave the drums silent. |
+| `imperial` — Title screen, Royal Centre / Pan Supari, Council ending | Kalyani · 72 BPM · ABCD (2-bar alap) | 106.7 s. Processional nagaswaram, octave-doubled veena, kombu calls, and bheri accents evoking court majesty. |
+| `market` — Hampi Bazaar & Krishna Canal Farms | Mohanam · 112 BPM · ABCABD (1-bar alap) | 102.9 s. Lively bazaar melody that grows ceremonial layers as the player rises in standing. |
+| `exchange` — Moorish Quarter & Vitthala Exchange | Mayamalavagowla · 116 BPM · ABCABD (1-bar alap) | 99.3 s. Sea-road plucked pulse linking inland guilds with Persian, Portuguese, Venetian, and Ming traders. |
+| `salon` — Soolai Bazaar | Hamsadhwani · 96 BPM · ABCD (1-bar alap) | 80.0 s. Sparkling courtly silk and jewel colonnade without brass horn intrusion. |
+| `dusk` — Final watch, night, or Era III (Long Dusk) | Shivaranjani · 78 BPM · ABCD (1-bar alap) | 98.5 s. Spare, reflective twilight cue that stays intimate even at high grandeur. |
 
-The handheld RPG influence lies in the short, singable call and the return home after a higher phrase. Each cue spans eight bars in **A–A′–B–A** form, two bars per phrase. A′ changes the destination, B gives more space to the flute, and the last answer lands on Sa. The second pass omits selected fills and flute replies. The drone and room reflections continue across the seam. This gives the ear a landmark without demanding attention at every turn.
-
-The [score](../src/engine/music.ts) reads the game’s remaining watches. The title takes priority, then dusk or night (1 or 0 watches) and Era III, then the district. Opening a ledger or finishing a trade in the same place keeps the current phrase. Changes enter on a beat with a short fade. A shared master gain lets the existing Sound control fade the music, reflections and effects together.
+The [score](../src/engine/music.ts) reads the game’s mode, district, remaining watches, era, grandeur tier, and ending. Title and the Council ending take priority (`imperial`), then dusk/night (≤ 1 watch) and Era III (`dusk`), then the district. Separate **Music** and **Effects** tap-to-step volume controls live in the Ledger footer (persisted locally alongside master mute), stopping the scheduler entirely when Music is set to 0.
 
 ## Sources and limits
 

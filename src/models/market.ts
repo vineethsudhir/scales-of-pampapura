@@ -275,11 +275,7 @@ const gateway: ModelBuilder = ({ variant = 'talarigatta', seed } = {}) => {
     }
     k.box(8.5, .4, 3, 'graniteLight', { x, z, y: 7.59 });
   }
-  // Hinge at the left jamb, clear of the walkable volume up to y=2.6.
-  const pole = new Kit().box(3.15, .18, .18, 'wood', { x: 1.575 })
-    .box(.26, .32, .32, 'iron', { x: .19, y: -.065 });
-  for (let i = 0; i < 5; i++) pole.box(.26, .2, .2, i % 2 ? 'gold' : 'vermilion', { x: .43 + .62 * i, y: -.01 });
-  return k.part('barrier', pole, { x: 1.34, y: 2.68, z: 4.61 }).finish('gateway_zigzag');
+  return k.finish('gateway_zigzag'); // the working toll bar lives in world/barricades.ts
 };
 
 function entrance(k: Kit, w: number, h: number, y: number, z: number, carved: boolean) {

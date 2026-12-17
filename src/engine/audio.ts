@@ -1,23 +1,58 @@
 import { Music } from './music.ts';
-import type { MusicContext } from './music.ts';
+import type { MusicContext, StingerId } from './music.ts';
+
+export type VolumeStep = 0 | 1 | 2 | 3;
+export type AudioBus = 'music' | 'sfx';
+export interface AudioSettings { music: VolumeStep; sfx: VolumeStep; muted: boolean }
+/** Gain for each volume step */
+const STEP_GAIN = [0, 0.25, 0.55, 1] as const;
+
+/** Reads saved settings; anything missing or malformed falls back to full volume, unmuted. */
+export function parseAudioSettings(raw: string | null): AudioSettings {
+  let v: Partial<Record<keyof AudioSettings, unknown>> | null = null;
+  try { v = JSON.parse(raw ?? 'null'); } catch { /* corrupt save */ }
+  const step = (n: unknown) => (n === 0 || n === 1 || n === 2 ? n : 3);
+  return { music: step(v?.music), sfx: step(v?.sfx), muted: v?.muted === true };
+}
 
 export class AudioCue {
   private ctx: AudioContext | null = null;
   private master?: GainNode;
+  private buses?: Record<AudioBus, GainNode>;
   private music?: Music;
   private scene?: MusicContext;
-  private silent = false;
+  settings: Readonly<AudioSettings>;
 
-  get muted() { return this.silent; }
+  constructor(settings: AudioSettings = parseAudioSettings(null)) {
+    this.settings = settings;
+  }
 
-  set muted(value: boolean) {
-    if (this.silent === value) return;
-    this.silent = value;
-    if (this.ctx && this.master) {
-      this.master.gain.setTargetAtTime(value ? 0 : 1, this.ctx.currentTime, 0.025);
+  get muted() { return this.settings.muted; }
+
+  set muted(muted: boolean) { this.configure({ muted }); }
+
+  /** Single write path for mute and volumes. Safe before the AudioContext exists. */
+  configure(change: Partial<AudioSettings>) {
+    this.settings = { ...this.settings, ...change };
+    const { muted, music, sfx } = this.settings;
+    if (this.ctx && this.master && this.buses) {
+      const now = this.ctx.currentTime;
+      this.master.gain.setTargetAtTime(muted ? 0 : 1, now, 0.025);
+      this.buses.music.gain.setTargetAtTime(STEP_GAIN[music] * 0.7, now, 0.025);
+      this.buses.sfx.gain.setTargetAtTime(STEP_GAIN[sfx], now, 0.025);
     }
-    if (value) this.music?.stop();
-    else this.unlock();
+    if (muted || !music) this.music?.stop();
+    if (!muted) this.unlock();
+  }
+
+  /** One tap: 3 -> 2 -> 1 -> 0 -> 3. Touching a volume always unmutes. */
+  cycle(bus: AudioBus) {
+    this.configure({ [bus]: (this.settings[bus] + 3) % 4, muted: false });
+  }
+
+  stinger(id: StingerId) {
+    this.unlock();
+    if (!this.muted && this.settings.music) this.music?.stinger(id);
   }
 
   updateContext(scene: MusicContext) {
@@ -32,10 +67,12 @@ export class AudioCue {
         this.ctx = new AudioContext();
         this.master = this.ctx.createGain();
         this.master.connect(this.ctx.destination);
-        const backing = this.ctx.createGain();
-        backing.gain.value = 0.7;
-        backing.connect(this.master);
-        this.music = new Music(this.ctx, backing);
+        this.buses = { music: this.ctx.createGain(), sfx: this.ctx.createGain() };
+        this.buses.music.gain.value = STEP_GAIN[this.settings.music] * 0.7;
+        this.buses.sfx.gain.value = STEP_GAIN[this.settings.sfx];
+        this.buses.music.connect(this.master);
+        this.buses.sfx.connect(this.master);
+        this.music = new Music(this.ctx, this.buses.music);
         if (this.scene) this.music.updateContext(this.scene);
       } catch {
         void this.ctx?.close().catch(() => {});
@@ -46,11 +83,11 @@ export class AudioCue {
     if (this.ctx.state !== 'running') {
       void this.ctx.resume().catch(() => {});
     }
-    this.music?.start();
+    if (this.settings.music) this.music?.start();
   }
 
   private tone(freq: number, dur: number, type: OscillatorType = 'triangle', gain = 0.08, delay = 0) {
-    if (this.muted || !this.ctx || !this.master) return;
+    if (this.muted || !this.ctx || !this.buses) return;
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -60,7 +97,7 @@ export class AudioCue {
     g.gain.exponentialRampToValueAtTime(gain, now + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(g);
-    g.connect(this.master);
+    g.connect(this.buses.sfx);
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }

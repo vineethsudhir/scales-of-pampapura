@@ -16,10 +16,19 @@ export const CATALOG = {
   // ---- Agent A: monuments.ts
   gopuram_virupaksha: m('gopuram_virupaksha', 'A', 'Virupaksha Gopuram', 10, 7, 16, 4500,
     { colliders: [box(-3.25, 0, 3.5, 7), box(3.25, 0, 3.5, 7)] }), // 3-wide walkable passage along z
+  vitthala_temple: m('vitthala_temple', 'A', 'Vitthala Temple', 10, 8, 12, 3600,
+    { colliders: [box(-3.2, 0, 3.6, 8), box(3.2, 0, 3.6, 8)] }),
+  musical_hall: m('musical_hall', 'A', 'Musical Pillars Hall', 9, 6, 5.2, 2800),
+  royal_palace: m('royal_palace', 'A', 'Royal Palace', 18, 12, 6.2, 4200,
+    { colliders: [box(0, -1, 18, 9.6), box(0, 4.9, 4.2, 2.2)] }),
+  palace_pavilion: m('palace_pavilion', 'A', 'Royal Pavilion', 8, 8, 5.5, 2400),
   stone_chariot: m('stone_chariot', 'A', 'Stone Chariot of Vitthala', 4, 6, 5, 3000, { parts: ['wheelFL', 'wheelFR', 'wheelBL', 'wheelBR'] }),
   lotus_mahal: m('lotus_mahal', 'A', 'Lotus Mahal', 9, 9, 7.5, 4500),
   elephant_stables: m('elephant_stables', 'A', 'Elephant Stables', 24, 5, 7, 5500),
   mahanavami_dibba: m('mahanavami_dibba', 'A', 'Mahanavami Dibba', 12, 12, 5, 2000, { parts: ['throne'] }),
+  // Stair on +x, 3.2 wide, up to an open terrace at y 2.4; the shrine stands at the back of it.
+  hemakuta_hill: m('hemakuta_hill', 'A', 'Hemakuta Hill Shrine', 12, 9, 7, 1800, { parts: ['garlands'],
+    colliders: [box(-5.6, 0, 0.8, 9), box(-1.8, -4.2, 8.4, 0.6), box(-1.8, 4.2, 8.4, 0.6), box(-3.6, 0, 3.4, 4), box(4.2, -3.05, 3.6, 2.9), box(4.2, 3.05, 3.6, 2.9), box(0.6, -2.9, 2, 0.9)] }),
   stepped_tank: m('stepped_tank', 'A', 'Stepped Tank', 10, 10, 0.5, 2500, { below: 2.6 }),
   aqueduct: m('aqueduct', 'A', 'Stone Aqueduct', 10, 1.2, 2.6, 700),
   nine_domed_mosque: m('nine_domed_mosque', 'A', 'Nine-Domed Mosque', 9, 9, 6, 4000),
@@ -42,7 +51,7 @@ export const CATALOG = {
   stall_betel: stall('stall_betel', 'Pan Supari Stall'),
   // S-bend: enter at the right of the front face, leave at the left of the back face; 3 wide throughout.
   gateway_zigzag: m('gateway_zigzag', 'B', 'Zigzag Gateway', 14, 10, 8, 3500, {
-    variants: ['talarigatta', 'bhima'], parts: ['barrier'],
+    variants: ['talarigatta', 'bhima'],
     colliders: [box(-2.75, 3.5, 8.5, 3), box(5.75, 3.5, 2.5, 3), box(-6.5, 0, 1, 4), box(6.5, 0, 1, 4), box(-5.75, -3.5, 2.5, 3), box(2.75, -3.5, 8.5, 3)],
   }),
   wall_segment: m('wall_segment', 'B', 'Fort Wall', 8, 1.6, 3.6, 300, { instanced: true }),

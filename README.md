@@ -10,17 +10,20 @@ Inspired by classic handheld trading RPGs and the physical relief models at the 
 
 ## Core Ideas & Free-Market Mechanics
 
-- **Progressive Learning Loop:**
-  - **Stage 0 (Hampi Bazaar):** Start debt-free in one market. Trade time for wages, buy your first starter cargo, and learn watches and prices without clutter.
-  - **Stage 1 (Internal Bazaars & Hiring):** Unlock five local districts (Hampi Bazaar, Krishna Canal Farms, Soolai Bazaar, Moorish Quarter, and Royal Centre / Pan Supari) and hire NPC workers—learning the asymmetric risk of paying **fixed daily wages** against **variable market revenue**.
-  - **Stage 2 (International Exchange & Credit):** Unlock *Hundi* guild credit and cross the fortified **Sunka Toll Gates** (Talarigatta Gate & Bhima's Gate) into **Vitthala International Bazaar**, where Portuguese, Italian, Persian, and Ming Chinese merchants trade high-value imports (`porcelain`, `warhorses`).
+- **One Road at a Time:**
+  - **Hampi Bazaar:** Start debt-free in one market. Work a few shifts and buy your first pepper.
+  - **Krishna Bazaar (110p worth):** Carry pepper down the road, bring cloth back. Carts after three good sales.
+  - **The upper city (260p):** Royal Centre, Moorish Quarter and Soolai. Hire help at a fixed wage against variable takings, or open a steady garland stall on Hemakuta Hill.
+  - **Vitthala (400p):** Cross the fortified **Sunka Toll Gates** to Portuguese, Italian, Persian and Ming Chinese merchants (`porcelain`, `warhorses`), and borrow on *Hundi* credit.
+  - Each road also opens by itself on Day 3, 5 and 8. What the trade teaches waits, unannounced, under *Reflections* in the Ledger.
+- **Monuments With Something To Do:** Light a lamp, keep the temple accounts, groom the Raya's elephants, guide pilgrims around Vitthala: one or two small deeds at each, once a day, for a little coin or *Maryada*.
 - **Four Distinct Endings:**
   1. **Banished Beyond the Granite Walls:** Bankruptcy pushes you into smuggling past the customs gates until you are caught.
   2. **The Long Road to Chandragiri:** Survive to Day 28 without reaching imperial standing and join the migration south as the empire declines.
   3. **Voyage to the Smoking Mountain:** Build enough wealth and standing to sail west with a Venetian factor toward Vesuvius.
   4. **A Seat on the Council of Eight:** Reach high net worth, spotless *Maryada* (reputation), zero debt, and zero heat by Imperial Court Day (Day 20).
-- **Vijayanagara Architecture & Civic Engineering:** Explore a North-Up Hampi Valley diorama featuring Virupaksha Gopuram, the Stone Chariot, Lotus Mahal, Elephant Stables, Mahanavami Dibba, Stepped Tank, Hiriya Canal & Stone Aqueduct, Nine-Domed Mosque, fortified zigzag gateways, and 10 inspectable Architectural Wonders.
-- **Procedural & Tiny (~210 KB gzipped):** Zero external 3D models, textures, fonts, or audio files. All 38 3D models are procedural Three.js geometry and all 6 adaptive Carnatic/Deccan raga themes are synthesized live with the Web Audio API.
+- **Vijayanagara Architecture & Civic Engineering:** Explore a North-Up Hampi Valley diorama featuring Virupaksha Gopuram, the Stone Chariot, Lotus Mahal, Elephant Stables, Mahanavami Dibba, Stepped Tank, Hiriya Canal & Stone Aqueduct, Nine-Domed Mosque, Hemakuta Hill, fortified zigzag gateways, and 15 inspectable Architectural Wonders.
+- **Procedural & Tiny (~212 KB gzipped):** Zero external 3D models, textures, fonts, or audio files. All 38 3D models are procedural Three.js geometry and all 5 adaptive Carnatic/Deccan raga themes (with ceremonial nagaswaram, bheri drums, kombu horns, gamaka bends, and stingers) are synthesized live with the Web Audio API.
 - **Desktop + Mobile Handheld PWA:** Plays with keyboard/mouse on desktop or a GameBoy-style bottom touch deck on mobile, and caches itself completely for **100% offline play** via Service Worker.
 
 ---

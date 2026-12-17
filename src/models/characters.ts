@@ -19,18 +19,20 @@ interface Dress {
 
 // All costume details use joint-local coordinates. Keep the limbs independent
 // of the torso so the walker can swing them and bob the torso separately.
-function person({ top, bottom, belt, skin = 'skin2', hair = 'ink', shoes = 'woodDark', skirt, sleeves = true }: Dress) {
-  const body = new Kit(), head = new Kit(), root = new Kit();
+function person({ top, bottom, belt, skin = 'skin2', hair = 'ink', shoes = 'woodDark', skirt, sleeves = true }: Dress, customHead?: Kit) {
+  const body = new Kit(), head = customHead ?? new Kit(), root = new Kit();
   body.cyl(.306, .247, .5, top, { y: .06, s: [1, 1, .77] }, 8)
     .cyl(.29, .3, .13, belt, { y: .025, s: [1, 1, .84] }, 8)
     .box(.21, .18, .23, skin, { y: .49 });
   if (skirt) body.cyl(.27, skirt, .52, bottom, { y: -.43, s: [1, 1, .85] }, 8);
 
-  head.prism([[-.17, .03], [-.26, .13], [-.26, .302], [-.16, .36], [.16, .36], [.26, .302], [.26, .13], [.17, .03]],
-    .46, skin, { z: .024 })
-    .cyl(.215, .338, .19, hair, { y: .33, ry: Math.PI / 8 }, 8)
-    .ball(.32, hair, { y: .294, z: -.136, s: [1.06, .804, .586] }, 0);
-  for (const s of sides) head.box(.08, .1, .08, 'ink', { x: s * .128, y: .17, z: .23 });
+  if (!customHead) {
+    head.prism([[-.17, .03], [-.26, .13], [-.26, .302], [-.16, .36], [.16, .36], [.26, .302], [.26, .13], [.17, .03]],
+      .46, skin, { z: .024 })
+      .cyl(.215, .338, .19, hair, { y: .33, ry: Math.PI / 8 }, 8)
+      .ball(.32, hair, { y: .294, z: -.136, s: [1.06, .804, .586] }, 0);
+    for (const s of sides) head.box(.08, .1, .08, 'ink', { x: s * .128, y: .17, z: .23 });
+  }
 
   function arm() {
     return new Kit().box(.166, .33, .19, skin, { y: -.44, z: .049, rx: -.14 })
@@ -44,7 +46,7 @@ function person({ top, bottom, belt, skin = 'skin2', hair = 'ink', shoes = 'wood
   const armL = arm(), armR = arm(), legL = leg(), legR = leg();
   // Finish only after props and headwear have been attached to their joints.
   function assemble() {
-    return root.part('body', body, { y: hip }).part('head', head, { y: neck })
+    return root.part('body', body, { y: hip }).part('head', head, { y: neck, rx: customHead ? -.25 : 0 })
       .part('armL', armL, { x: reach, y: shoulder }).part('armR', armR, { x: -reach, y: shoulder })
       .part('legL', legL, { x: .135, y: hip }).part('legR', legR, { x: -.135, y: hip })
       .anchor('hand', -reach, shoulder + palm, .11);
@@ -72,39 +74,58 @@ function bun(head: Kit, color: PalKey) {
 
 function wheel(radius: number) {
   const k = new Kit();
-  const step = Math.PI / 6, rim = radius - .11;
-  for (let i = 0; i < 12; i++) {
+  const step = Math.PI / 5, rim = radius - .11;
+  for (let i = 0; i < 10; i++) {
     const a = step * i;
     k.box(.17, .11, 2 * radius * Math.tan(step / 2), 'woodDark',
       { y: rim * Math.cos(a), z: rim * Math.sin(a), rx: a });
   }
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 4;
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI / 3;
     k.box(.09, rim * 2 + .1, .09, 'ochreDark', { y: -(rim + .05) * Math.cos(a), z: -(rim + .05) * Math.sin(a), rx: a });
   }
-  return k.cyl(.145, .145, .27, 'iron', { x: -.135, rz: -quarterTurn });
+  return k.cyl(.145, .145, .27, 'iron', { x: -.135, rz: -quarterTurn }, 6);
+}
+
+function brightEye(k: Kit, x: number, y: number, z: number) {
+  k.ball(.096, 'ink', { x, y, z, s: [.92, 1.24, .79] }, 0)
+    .box(.048, .05, .034, 'cream', { x: x - .018, y: y + .017, z: z + .059 });
 }
 
 function drayOx() {
   const ox = new Kit();
-  ox.ball(1, 'ox', { y: 1.03, s: [.56, .63, 1.08] })
-    .ball(.41, 'ox', { y: 1.49, z: .32, s: [.91, 1.1, .89] })
-    .ball(.42, 'ox', { y: 1.35, z: .91, s: [.85, 1.16, 1.07] })
-    .box(.51, .28, .25, 'graniteDark', { z: 1.22, y: 1.03 })
-    .box(.66, .11, .47, 'terracotta', { z: 1.09, y: 1.28 })
+  ox.ball(1, 'ox', { y: 1.03, s: [.66, .69, 1.06] })
+    .ball(.46, 'ox', { y: 1.55, z: .22, s: [.95, 1.09, .95] })
+    .ball(.51, 'ox', { y: 1.42, z: .95, s: [1, 1.06, .94] })
+    .ball(.32, 'sand', { y: 1.24, z: 1.33, s: [1.13, .72, .7] })
     .box(.11, .81, .12, 'woodDark', { y: .5, z: -1, rx: .2 })
-    .box(1.8, .17, .21, 'wood', { y: 1.38, z: .6 });
+    .box(1.8, .17, .21, 'wood', { y: 1.38, z: .6 })
+    .cyl(.59, .56, .16, 'gemRed', { y: 1.25, z: .66, rx: quarterTurn }, 10)
+    .cyl(.085, .14, .17, 'gold', { y: .53, z: .83 }, 6);
   for (const s of sides) {
-    ox.cone(.116, .78, 'cream', { x: .212 * s, y: 1.59, z: .88, rz: -.55 * s, rx: -.24 }, 6)
-      .box(.28, .133, .2, 'ox', { x: .369 * s, y: 1.46, z: .93, rz: s * .26 })
-      .box(.09, .09, .09, 'ink', { x: .185 * s, y: 1.41, z: 1.226 });
+    ox.cyl(.074, .13, .36, 'cream', { x: .26 * s, y: 1.76, z: .9, rz: -.65 * s }, 6)
+      .cone(.087, .26, 'gold', { x: .47 * s, y: 2.02, z: .9, rz: .24 * s }, 6)
+      .ball(.22, 'ox', { x: .56 * s, y: 1.55, z: .94, rz: -.46 * s, s: [1.55, .71, .55] }, 0)
+      .ball(.12, 'terracotta', { x: .59 * s, y: 1.54, z: 1.01, rz: -.46 * s, s: [1.6, .63, .45] }, 0)
+      .ball(.054, 'pepper', { x: .135 * s, y: 1.27, z: 1.526 }, 0);
+    brightEye(ox, .266 * s, 1.54, 1.327);
+    for (let i = 0; i < 4; i++) {
+      const a = .24 + i * .47;
+      ox.ball(.155, i % 2 ? 'turmeric' : 'gold', { x: s * .57 * Math.sin(a), y: 1.25 - .57 * Math.cos(a), z: .81 }, 0);
+    }
     for (const t of sides) {
-      const x = .277 * s, z = .57 * t;
-      ox.cyl(.163, .107, .87, 'ox', { x, y: .13, z }, 6)
-        .box(.216, .15, .239, 'iron', { x, z });
+      const x = .31 * s, z = .57 * t;
+      ox.cyl(.188, .12, .87, 'ox', { x, y: .13, z }, 6)
+        .box(.23, .15, .25, 'iron', { x, z });
     }
   }
   return ox;
+}
+
+function lantern(k: Kit, x: number, y: number, z: number) {
+  k.cyl(.09, .07, .16, 'gold', { x, y, z }, 6)
+    .cone(.115, .09, 'ochreDark', { x, y: y + .16, z }, 6)
+    .box(.035, .12, .035, 'woodDark', { x, y: y + .22, z });
 }
 
 function cart(root: Kit, drawn: boolean) {
@@ -124,32 +145,83 @@ function cart(root: Kit, drawn: boolean) {
       root.box(.105, .115, 1.69, 'wood', { x: reach * s, y: .549, z: -.642 });
     }
   }
+  if (!drawn) {
+    for (const s of sides) {
+      root.box(.13, .09, length, 'verdigris', { x: .63 * s, y: bed + .24, z })
+        .box(.075, 1.08, .075, 'wood', { x: .62 * s, y: bed, z: z - .55 });
+    }
+    for (let i = -2; i <= 2; i++) {
+      root.box(.3, .105, .77, i % 2 ? 'cream' : 'gemRed', { x: .3 * i, y: bed + 1.07, z: z - .49, rx: -.15 });
+    }
+    root.box(1.51, .08, .09, 'gold', { y: bed + .96, z: z - .86 });
+    lantern(root, .66, bed + .71, z - .79);
+  }
   const cargo = new Kit();
   for (const s of sides) {
-    cargo.box(width * .41, .6, length * .81, s > 0 ? 'road' : 'sand', { x: s * width * .213 });
+    cargo.box(width * .41, .6, length * .81, s > 0 ? 'verdigris' : 'terracotta', { x: s * width * .213 });
     for (const t of sides) cargo.box(width * .422, .62, .102, 'trunk', { x: s * width * .213, z: t * length * .21 });
     cargo.cyl(.259, .259, width * .84, s > 0 ? 'indigo' : 'turmeric',
       { x: -width * .42, y: .83, z: s * .277, rz: -quarterTurn });
   }
   root.part('cargo', cargo, { y: bed, z });
   if (drawn) {
-    root.part('ox', drayOx(), { z: -1.84 });
+    root.part('ox', drayOx(), { z: -2.02 });
     root.box(.08, .08, .79, 'wood', { x: -reach, y: .91, z: -.32, rx: .79 });
   }
 }
 
+function traderHead() {
+  const head = new Kit()
+    .ball(.43, 'skin2', { y: .31, z: .025, s: [1, .93, .94] })
+    .ball(.39, 'ink', { y: .36, z: -.115, s: [1.17, 1, 1] }, 0)
+    .ball(.064, 'skin3', { y: .237, z: .42 }, 0)
+    .prism([[-.083, .027], [0, 0], [.083, .027], [.047, -.021], [0, -.033], [-.047, -.021]],
+      .076, 'pepper', { y: .138, z: .371, rx: -.38 });
+  for (const s of sides) {
+    brightEye(head, .173 * s, .32, .39);
+    head.ball(.108, 'skin2', { x: .41 * s, y: .222, z: .043 }, 0)
+      .ball(.078, 'rose', { x: .265 * s, y: .2, z: .305, ry: .66 * s, s: [1.23, .58, .44] }, 0)
+      .box(.11, .029, .035, 'pepper', { x: .18 * s, y: .446, z: .355, rz: -.19 * s });
+  }
+  // Crossed wraps and an off-centre fan above the gold brooch.
+  return head.ball(.53, 'turmeric', { y: .715, s: [1, .63, .94] })
+    .cyl(.549, .51, .16, 'turmeric', { y: .536, rz: .14 }, 10)
+    .cyl(.53, .55, .084, 'cream', { y: .665, rz: -.17 }, 10)
+    .cyl(.48, .535, .12, 'ochre', { y: .742, rz: -.17 }, 10)
+    .prism([[-.07, 0], [-.13, .275], [.02, .36], [.118, .286], [.051, 0]], .09,
+      'cream', { x: -.245, y: .76, z: .371, rz: .42 })
+    .ball(.126, 'gold', { x: -.237, y: .742, z: .457, s: [1, 1, .6] }, 0)
+    .ball(.068, 'gemRed', { x: -.237, y: .742, z: .518 }, 0);
+}
+
 const trader: ModelBuilder = ({ variant = 'backpack' } = {}) => {
-  const p = person({ top: 'cream', bottom: 'cream', belt: 'turmeric', shoes: 'skin2' });
-  turban(p.head, 'vermilion', 'gold');
-  p.head.box(.166, .37, .13, 'vermilion', { x: -.27, y: .09, z: -.19, rz: -.15 });
-  shawl(p.body, 'terracotta', 'gold');
-  for (const leg of [p.legL, p.legR]) leg.cyl(.188, .138, .34, 'cream', { y: -.36 }, 6);
+  const p = person({ top: 'verdigris', bottom: 'cream', belt: 'turmeric' }, traderHead());
+  shawl(p.body, 'gemRed', 'gold');
+  p.body.box(.23, .16, .55, 'gemRed', { x: .33, y: .404, z: .015, rz: -.16 })
+    .prism([[.26, .51], [.46, .53], [.57, .27], [.8, .15], [.68, .12], [.74, .03], [.43, .135]],
+      .114, 'gemRed', { z: -.226, ry: .34 })
+    .box(.057, .224, .127, 'gold', { x: .49, y: .095, z: -.403, rz: .43 });
+  for (const leg of [p.legL, p.legR]) {
+    leg.cyl(.188, .138, .34, 'cream', { y: -.36 }, 6)
+      .cyl(.14, .134, .046, 'gold', { y: -.397 }, 6)
+      .ball(.095, 'woodDark', { y: -.46, z: .264, rx: .58, s: [1.24, 1.38, .85] }, 0);
+  }
   const root = p.assemble();
   if (variant === 'backpack') {
-    const pack = new Kit().box(.64, .57, .47, 'ochre', { y: .02 })
-      .cyl(.167, .167, .765, 'indigo', { x: -.382, y: .71, rz: -quarterTurn });
-    for (const x of [-.203, .203]) pack.box(.091, .88, .493, 'woodDark', { x });
-    root.part('cargo', pack, { y: .59, z: -.428 });
+    root.cyl(.44, .34, .55, 'ochre', { y: .55, z: -.47, s: [1, 1, .66] }, 10);
+    for (let i = 0; i < 4; i++) {
+      const r = .36 + i * .031;
+      root.cyl(r, r, .045, i === 3 ? 'wood' : 'ochreLight', { y: .56 + i * .17, z: -.47, s: [1, 1, .67] }, 10);
+    }
+    lantern(root, -.404, .76, -.575);
+    const pack = new Kit();
+    for (const s of sides) {
+      pack.ball(.2, s > 0 ? 'vermilion' : 'betelGreen', { x: s * .18, y: .19, s: [1, 1.18, 1] })
+        .cyl(.09, .044, .09, 'sand', { x: s * .18, y: .38 }, 6)
+        .cyl(.134, .134, .056, 'gold', { x: s * .28, y: .405, z: -.188, rz: -quarterTurn });
+    }
+    pack.cyl(.127, .127, .89, 'indigo', { x: -.445, y: .405, z: -.188, rz: -quarterTurn });
+    root.part('cargo', pack, { y: .954, z: -.55 });
   } else cart(root, variant === 'oxcart');
   return root.finish('player_trader');
 };

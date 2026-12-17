@@ -1,31 +1,46 @@
 import * as THREE from 'three';
 
-export type CameraMode = 'title' | 'play' | 'map' | 'inspect';
+export type CameraMode = 'title' | 'play' | 'map' | 'inspect' | 'interior';
 
-const PLAY_PITCH = THREE.MathUtils.degToRad(40);
+export const PLAY_PITCH = THREE.MathUtils.degToRad(40);
 const INSPECT_PITCH = THREE.MathUtils.degToRad(26);
+const INTERIOR_PITCH = THREE.MathUtils.degToRad(46);
 const PLAY_DIST = 74;
 const MAP_DIST = 435;
 
 export class DioramaCamera {
   readonly camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'title';
-  private focus = new THREE.Vector3(0, 0, 0);
-  private targetFocus = new THREE.Vector3(0, 0, 0);
-  private dist = MAP_DIST;
-  private targetDist = MAP_DIST;
+  private focus = new THREE.Vector3(-34, 0, -24);
+  private targetFocus = new THREE.Vector3(-34, 0, -24);
+  private dist = 165;
+  private targetDist = 165;
   private pitch = PLAY_PITCH;
   private targetPitch = PLAY_PITCH;
   private titleTime = 0;
   private inspectTarget = new THREE.Vector3(0, 2, 0);
   private inspectDist = 54;
+  private overviewCenter = new THREE.Vector3(0, 0, 2);
+  private overviewDist = MAP_DIST;
 
   constructor() {
-    this.camera = new THREE.PerspectiveCamera(18, 1, 1, 1400);
+    this.camera = new THREE.PerspectiveCamera(18, 1, 1, 1600);
   }
 
   setMode(mode: CameraMode) {
     this.mode = mode;
+  }
+
+  /** Frames the opening sequence & 3D map over ONLY the currently unlocked portion of Pampapura. */
+  setOverviewBounds(cx: number, cz: number, span: number, snap = false) {
+    this.overviewCenter.set(cx, 0, cz);
+    this.overviewDist = THREE.MathUtils.clamp(span * 3.15, 138, MAP_DIST + 20);
+    if (snap && (this.mode === 'title' || this.mode === 'map')) {
+      this.focus.set(cx, 0, cz);
+      this.targetFocus.set(cx, 0, cz);
+      this.dist = this.overviewDist;
+      this.targetDist = this.overviewDist;
+    }
   }
 
   focusMonument(x: number, z: number, height: number) {
@@ -47,13 +62,22 @@ export class DioramaCamera {
     const aspectBoost = 1 / Math.min(1, this.camera.aspect);
     if (this.mode === 'title') {
       this.titleTime += dt;
-      this.targetFocus.set(Math.sin(this.titleTime * 0.18) * 6, 0, 2 + Math.cos(this.titleTime * 0.14) * 4);
-      this.targetDist = MAP_DIST * aspectBoost;
+      const sway = Math.min(5.5, this.overviewDist * 0.016);
+      this.targetFocus.set(
+        this.overviewCenter.x + Math.sin(this.titleTime * 0.2) * sway,
+        0,
+        this.overviewCenter.z + Math.cos(this.titleTime * 0.15) * sway * 0.7,
+      );
+      this.targetDist = this.overviewDist * aspectBoost;
       this.targetPitch = PLAY_PITCH;
     } else if (this.mode === 'map') {
-      this.targetFocus.set(0, 0, 2);
-      this.targetDist = (MAP_DIST + 20) * aspectBoost;
+      this.targetFocus.copy(this.overviewCenter);
+      this.targetDist = (this.overviewDist + 16) * aspectBoost;
       this.targetPitch = PLAY_PITCH;
+    } else if (this.mode === 'interior') {
+      this.targetFocus.set(px * 0.45, 0.5, pz * 0.45 - 0.6);
+      this.targetDist = 42 * Math.max(1, 0.9 * aspectBoost);
+      this.targetPitch = INTERIOR_PITCH;
     } else if (this.mode === 'inspect') {
       this.targetFocus.copy(this.inspectTarget);
       this.targetDist = this.inspectDist * Math.max(1, 0.85 * aspectBoost);

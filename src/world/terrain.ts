@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CATALOG } from '../models/catalog.ts';
-import { MAT } from '../models/kit.ts';
+import { Kit, MAT, rng } from '../models/kit.ts';
 import { PAL } from '../models/palette.ts';
 import { PLACES, RIVER_Z, ROADS, WORLD } from './layout.ts';
 
@@ -173,13 +173,67 @@ export function buildTerrain(): TerrainRig {
   waterMesh.receiveShadow = true;
   group.add(waterMesh);
 
-  // ASI Museum Kamalapura Display Table Plinth & Rim (frames the full 140x132 valley!)
+  // Monumental multi-scale Hampi granite boulder massifs framing the empire (Eastern Dharwar Craton).
+  // Towering bedrock peaks with perched balancing granite tors; leaves open the northern Tungabhadra
+  // river gorge and the Foreign Caravan Pass beside the Islamic / Moorish Quarter at East (z = 42).
+  const hills = new Kit();
+  const hRand = rng(1509);
+  const addMassif = (x: number, z: number, rx: number, rz: number, peakH: number) => {
+    // Broad sloping dark-granite bedrock massif base
+    hills.ball(1, 'graniteDark', { x, y: peakH * 0.22, z, s: [rx, peakH * 0.56, rz], ry: hRand() * Math.PI }, 1);
+    // Secondary shoulder crag
+    const sx = x + (hRand() - 0.5) * rx * 0.7;
+    const sz = z + (hRand() - 0.5) * rz * 0.7;
+    hills.ball(1, 'graniteRust', { x: sx, y: peakH * 0.48, z: sz, s: [rx * 0.68, peakH * 0.52, rz * 0.66], ry: hRand() * Math.PI }, 1);
+    // Iconic Hampi balancing weathered granite tors on the summit & flanks
+    const tors = 2 + Math.floor(hRand() * 3);
+    for (let i = 0; i < tors; i++) {
+      const a = hRand() * Math.PI * 2;
+      const d = (0.15 + hRand() * 0.45) * Math.min(rx, rz);
+      const tr = 2.6 + hRand() * 3.8;
+      const ty = peakH * (i === 0 ? 0.86 : 0.45 + hRand() * 0.35);
+      const col = i === 0 ? 'graniteLight' : hRand() > 0.5 ? 'granite' : 'graniteRust';
+      hills.ball(tr, col, {
+        x: x + Math.cos(a) * d,
+        y: ty,
+        z: z + Math.sin(a) * d,
+        s: [1.1 + hRand() * 0.45, 0.62 + hRand() * 0.32, 0.9 + hRand() * 0.4],
+        ry: hRand() * Math.PI,
+      }, 0);
+    }
+  };
+  // West cliffs (Hemakuta / western granite ridge) — dramatic varied peak heights
+  for (const [z, rx, rz, h] of [[-32, 10, 14, 17], [-10, 12, 16, 24], [14, 11, 15, 19], [38, 13, 17, 26], [62, 12, 14, 18]] as const) {
+    addMassif(minX - 11 - hRand() * 3, z, rx, rz, h);
+  }
+  // South border (Kamalapura low foothills) — pushed well south & kept low so they never block the 40° camera over the Royal Centre
+  for (const [x, rx, rz, h] of [[-58, 14, 8, 6.5], [-26, 15, 7, 5.2], [8, 14, 7, 4.8], [40, 15, 8, 5.8], [66, 14, 9, 7.2]] as const) {
+    addMassif(x, maxZ + 20 + hRand() * 3, rx, rz, h);
+  }
+  // East border (Malyavanta granite massif) — dramatic mountain pass at z = 42 beside the Islamic Quarter!
+  for (const [z, rx, rz, h] of [[-32, 12, 15, 22], [-8, 14, 16, 28], [18, 12, 13, 21], [62, 13, 12, 19]] as const) {
+    addMassif(maxX + 11 + hRand() * 3, z, rx, rz, h);
+  }
+  // North far-bank peaks across the Tungabhadra (Anjanadri & Anegundi crags)
+  for (const [x, rx, rz, h] of [[-52, 16, 10, 22], [-20, 20, 12, 30], [16, 16, 10, 20], [50, 19, 12, 27]] as const) {
+    addMassif(x, minZ - 9 - hRand() * 2, rx, rz, h);
+  }
+
+  // Foreign Caravan Highway continuation through the East hill pass beside the Islamic / Moorish Quarter (z = 42)
+  hills.box(22, 0.08, 5.4, 'road', { x: maxX + 10, y: 0.02, z: 42 })
+    .cyl(0.32, 0.38, 4.8, 'ochre', { x: maxX - 1.2, z: 38.4 }, 6)
+    .cyl(0.32, 0.38, 4.8, 'ochre', { x: maxX - 1.2, z: 45.6 }, 6)
+    .box(0.55, 1.5, 0.14, 'vermilion', { x: maxX - 1.2, y: 3.3, z: 38.7 })
+    .box(0.55, 1.5, 0.14, 'gold', { x: maxX - 1.2, y: 3.3, z: 45.3 });
+  group.add(hills.finish('perimeter_hills'));
+
+  // ASI Museum Kamalapura Display Table Plinth & Rim (cradles the valley + monumental granite hills)
   const plinthMat = new THREE.MeshStandardMaterial({ color: 0x382820, roughness: 0.85 });
   const rimMat = new THREE.MeshStandardMaterial({ color: 0xd9c49c, roughness: 0.7 });
-  const W = maxX - minX;
-  const D = maxZ - minZ;
+  const W = maxX - minX + 42;
+  const D = maxZ - minZ + 38;
 
-  const baseBox = new THREE.Mesh(new THREE.BoxGeometry(W + 8, 7, D + 8), plinthMat);
+  const baseBox = new THREE.Mesh(new THREE.BoxGeometry(W + 6, 7, D + 6), plinthMat);
   baseBox.position.set(0, -4.0, 0);
   group.add(baseBox);
 
@@ -191,17 +245,17 @@ export function buildTerrain(): TerrainRig {
     m.receiveShadow = true;
     group.add(m);
   };
-  addRim(W + rimT * 2, rimT, 0, minZ - rimT / 2);
-  addRim(W + rimT * 2, rimT, 0, maxZ + rimT / 2);
-  addRim(rimT, D, minX - rimT / 2, 0);
-  addRim(rimT, D, maxX + rimT / 2, 0);
+  addRim(W + rimT * 2, rimT, 0, -(D / 2) - rimT / 2);
+  addRim(W + rimT * 2, rimT, 0, D / 2 + rimT / 2);
+  addRim(rimT, D, -(W / 2) - rimT / 2, 0);
+  addRim(rimT, D, W / 2 + rimT / 2, 0);
 
   // Brass museum exhibit plaque on the south front edge
   const plaque = new THREE.Mesh(
     new THREE.BoxGeometry(22, 1.0, 0.35),
     new THREE.MeshStandardMaterial({ color: PAL.gold, roughness: 0.4, metalness: 0.4 }),
   );
-  plaque.position.set(0, 0.1, maxZ + rimT + 0.15);
+  plaque.position.set(0, 0.1, D / 2 + rimT + 0.15);
   group.add(plaque);
 
   return {

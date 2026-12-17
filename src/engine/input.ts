@@ -19,8 +19,10 @@ export class InputController {
 
   constructor(canvas: HTMLCanvasElement, deck: HTMLElement | null, handlers: InputHandlers) {
     addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const target = e.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
       const k = e.key.toLowerCase();
+      if ((k === ' ' || k === 'enter') && target instanceof HTMLElement && target.closest('button, a, [data-act]')) return;
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
       this.keys.add(k);
       if (e.repeat) return;

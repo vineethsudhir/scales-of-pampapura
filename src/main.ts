@@ -6,21 +6,26 @@ import { PAL } from './models/palette.ts';
 import type { ModelId } from './models/types.ts';
 import { RING } from './sim/data.ts';
 import type { DistrictId } from './sim/data.ts';
-import { createGame, dispatch, era, isGated, netWorth } from './sim/engine.ts';
+import { createGame, dispatch, districtBlock, era, featureUnlocked, isGated, netWorth, portalBlock } from './sim/engine.ts';
 import type { Command, SimEvent, SimState } from './sim/engine.ts';
-import { AudioCue } from './engine/audio.ts';
+import { AudioCue, parseAudioSettings } from './engine/audio.ts';
+import type { AudioBus } from './engine/audio.ts';
+import { grandeurTier } from './engine/music.ts';
+import type { Cue } from './engine/music.ts';
 import { DioramaCamera } from './engine/camera.ts';
 import { InputController } from './engine/input.ts';
 import { dailySeed, getSeedFromUrl, webPlatform } from './engine/platform.ts';
 import { PlayerController } from './engine/player.ts';
 import type { PortalEvent } from './engine/player.ts';
-import { MUSEUM_FLAGS, PORTALS } from './world/layout.ts';
+import { DISTRICTS, MUSEUM_FLAGS, PORTALS } from './world/layout.ts';
 import { buildWorld } from './world/world.ts';
 import { ENDING_TEXT } from './ui/text.ts';
 import { GameUI } from './ui/ui.ts';
 import type { ActivePanel } from './ui/ui.ts';
+import { WONDER_IDS } from './ui/wonders.ts';
 
-const SAVE_KEY = 'hampi.save.v2';
+const SAVE_KEY = 'hampi.save.v3';
+const AUDIO_KEY = 'hampi.audio.v1'; // its own key: starting or ending a run never resets volumes
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
@@ -138,7 +143,7 @@ async function runGame(mapOnly: boolean) {
 
   const world = buildWorld();
   const cam = new DioramaCamera();
-  const audio = new AudioCue();
+  const audio = new AudioCue(parseAudioSettings(await webPlatform.load(AUDIO_KEY)));
 
   const urlSeed = getSeedFromUrl();
   let currentSeed = urlSeed ?? dailySeed();
@@ -149,7 +154,7 @@ async function runGame(mapOnly: boolean) {
   if (rawSave) {
     try {
       const parsed = JSON.parse(rawSave) as { seed?: number; state?: SimState };
-      if (parsed.state?.version === 2 && !parsed.state.ending) {
+      if (parsed.state?.version === 3 && !parsed.state.ending) {
         savedState = parsed.state;
         if (!urlSeed && parsed.seed) currentSeed = parsed.seed;
       }
@@ -160,11 +165,70 @@ async function runGame(mapOnly: boolean) {
 
   let state: SimState = createGame(currentSeed);
   const player = new PlayerController(state.at);
+  player.portalClosed = (i) => portalBlock(state, i) !== null;
+  let pinnedCue: Cue | null = null;
+  let inGuild = false;
+  let guildReturnPos = { x: player.x, z: player.z };
 
-  const updateMusic = (panel: ActivePanel) => {
+  const updateOverviewCamera = (snap = false) => {
+    const viewState = ui.panel.kind === 'title' && savedState ? savedState : state;
+    const open = mapOnly ? DISTRICTS : DISTRICTS.filter((d) => !districtBlock(viewState, d.id));
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const d of open) {
+      x0 = Math.min(x0, d.x - d.w / 2);
+      x1 = Math.max(x1, d.x + d.w / 2);
+      z0 = Math.min(z0, d.z - d.d / 2);
+      z1 = Math.max(z1, d.z + d.d / 2);
+    }
+    const span = Math.max(x1 - x0, z1 - z0, 48);
+    cam.setOverviewBounds((x0 + x1) / 2, (z0 + z1) / 2, span, snap);
+  };
+
+  const enterGuild = () => {
+    if (inGuild) return;
+    guildReturnPos = { x: player.x, z: player.z };
+    inGuild = true;
+    world.setInsideGuild(true);
+    player.x = world.guildInterior.spawn[0];
+    player.z = world.guildInterior.spawn[1];
+    player.vx = 0;
+    player.vz = 0;
+    player.heading = Math.PI;
+    cam.setMode('interior');
+    ui.setPanel({ kind: 'none' }, state);
+  };
+
+  const exitGuild = () => {
+    if (!inGuild) return;
+    inGuild = false;
+    world.setInsideGuild(false);
+    player.x = guildReturnPos.x;
+    player.z = guildReturnPos.z;
+    player.vx = 0;
+    player.vz = 0;
+    cam.setMode('play');
+    ui.setPanel({ kind: 'none' }, state);
+  };
+
+  const nearestGuildStation = () => {
+    let best = null as (typeof world.guildInterior.stations)[number] | null;
+    let bestD = Infinity;
+    for (const st of world.guildInterior.stations) {
+      const d = Math.hypot(player.x - st.x, player.z - st.z);
+      if (d <= st.radius && d < bestD) { best = st; bestD = d; }
+    }
+    return best;
+  };
+
+  const mapPill = handheldDeck?.querySelector<HTMLElement>('[data-hh="select"]');
+  const syncShell = (panel: ActivePanel) => {
+    if (mapPill) mapPill.hidden = !featureUnlocked(state, 'map');
+    updateOverviewCamera(false);
     audio.updateContext({
       mode: panel.kind === 'title' ? 'title' : 'play',
       district: state.at, watches: state.watches, era: era(state.day),
+      tier: grandeurTier(state.stage, netWorth(state), state.maryada), ending: state.ending,
+      pinnedCue,
     });
   };
 
@@ -176,10 +240,12 @@ async function runGame(mapOnly: boolean) {
   const playEventsAudio = (events: SimEvent[]) => {
     for (const e of events) {
       if (e.t === 'traded') audio.coin(e.side === 'buy' ? true : e.profit >= 0);
-      else if (e.t === 'insight') audio.insight();
+      else if (e.t === 'deed') audio.coin(e.coin >= 0);
       else if (e.t === 'dayEnded') audio.bell();
       else if (e.t === 'caught' || e.t === 'defaulted' || e.t === 'refused') audio.warn();
-      else if (e.t === 'moved') audio.click();
+      else if (e.t === 'moved') e.toll > 0 ? audio.stinger('gateCross') : audio.click();
+      else if (e.t === 'stageUp') audio.stinger('stageUp');
+      else if (e.t === 'ending') audio.stinger(e.id === 'council' || e.id === 'vesuvius' ? 'endingGood' : 'endingBad');
     }
   };
 
@@ -187,7 +253,7 @@ async function runGame(mapOnly: boolean) {
     const events = dispatch(state, cmd);
     playEventsAudio(events);
     ui.onSimEvents(events, state);
-    updateMusic(ui.panel);
+    syncShell(ui.panel);
     if (events[0]?.t !== 'refused') persist();
     return events;
   };
@@ -204,13 +270,22 @@ async function runGame(mapOnly: boolean) {
 
   const inspectNearby = () => {
     if (ui.panel.kind !== 'none') return;
+    if (inGuild) {
+      const st = nearestGuildStation();
+      if (!st) return;
+      audio.click();
+      if (st.id === 'exit') exitGuild();
+      else if (st.id === 'steward' && featureUnlocked(state, 'hire')) ui.setPanel({ kind: 'work' }, state);
+      else ui.setPanel({ kind: 'guild' }, state);
+      return;
+    }
     const near = player.findNearestInteractable(state.at);
     if (!near) return;
     audio.click();
     if (near.kind === 'stall') {
       ui.setPanel({ kind: 'trade' }, state);
     } else if (near.kind === 'guild') {
-      ui.setPanel({ kind: 'guild' }, state);
+      enterGuild();
     } else if (near.kind === 'npc') {
       ui.setPanel({ kind: 'npc', npcId: near.place?.id ?? 'gauramma_settiti' }, state);
     } else if (near.kind === 'wonder' && near.wonderId && near.place) {
@@ -220,7 +295,7 @@ async function runGame(mapOnly: boolean) {
       cam.focusMonument(near.place.x, near.place.z, meta.h);
       ui.setPanel({ kind: 'wonder', wonderId: near.wonderId }, state);
     } else if (near.kind === 'gate' && near.portal && near.targetDistrict && near.portalIndex !== undefined) {
-      if (near.targetDistrict === 'vitthala_bazaar' && state.stage < 2) {
+      if (portalBlock(state, near.portalIndex)) {
         runCommand({ t: 'travel', to: near.targetDistrict }); // refusal toast, no toll modal
         return;
       }
@@ -238,6 +313,7 @@ async function runGame(mapOnly: boolean) {
   const ui = new GameUI(uiRoot, {
     onStartNew(seed: number) {
       audio.bell();
+      if (inGuild) exitGuild();
       currentSeed = seed;
       state = createGame(seed);
       player.teleportToDistrict(state.at);
@@ -252,6 +328,7 @@ async function runGame(mapOnly: boolean) {
     onContinue() {
       if (!savedState) return;
       audio.bell();
+      if (inGuild) exitGuild();
       state = savedState;
       player.teleportToDistrict(state.at);
       ui.setSeed(currentSeed);
@@ -278,7 +355,8 @@ async function runGame(mapOnly: boolean) {
       }
     },
     onFastTravel(target: DistrictId) {
-      if (isGated(state.at, target)) {
+      if (inGuild) exitGuild();
+      if (!districtBlock(state, target) && isGated(state.at, target)) {
         const idx = PORTALS.findIndex((_, i) => {
           const a = RING[i]!;
           const b = RING[(i + 1) % RING.length]!;
@@ -313,26 +391,38 @@ async function runGame(mapOnly: boolean) {
       ui.setPanel(ui.panel.kind === 'codex' ? { kind: 'none' } : { kind: 'codex' }, state);
     },
     onToggleHandheld: toggleHandheld,
-    onToggleMute() {
-      audio.muted = !audio.muted;
-      return audio.muted;
+    onAudio(change: 'muted' | AudioBus) {
+      if (change === 'muted') audio.configure({ muted: !audio.muted });
+      else audio.cycle(change);
+      audio.click();
+      void webPlatform.save(AUDIO_KEY, JSON.stringify(audio.settings));
+      return audio.settings;
+    },
+    onPinMusic(cue: Cue | null) {
+      pinnedCue = cue;
+      ui.pinnedCue = cue;
+      audio.click();
+      syncShell(ui.panel);
     },
     async onShareEnding() {
       const endId = state.ending ?? 'chandragiri';
       const title = ENDING_TEXT[endId].title;
       const url = `${location.origin}${location.pathname}?seed=${currentSeed}`;
-      const text = `Scales of Pampapura · Day ${state.day} · ${title} · ${netWorth(state)} panam · Maryada ${state.maryada} · ${state.insights.length}/10 Insights · ${ui.getDiscoveredWonderCount()}/10 Wonders. Beat my market (Seed #${currentSeed}):`;
+      const text = `Scales of Pampapura · Day ${state.day} · ${title} · ${netWorth(state)} panam · Maryada ${state.maryada} · ${ui.getDiscoveredWonderCount()}/${WONDER_IDS.length} Wonders. Beat my market (Seed #${currentSeed}):`;
       return webPlatform.share({ text, url });
     },
     onPanelChanged(panel: ActivePanel) {
-      updateMusic(panel);
+      syncShell(panel);
       if (panel.kind === 'title') cam.setMode('title');
-      else if (panel.kind === 'map' && panel.diorama) cam.setMode('map');
-      else if (panel.kind !== 'wonder') cam.setMode('play');
+      else if (panel.kind === 'map') {
+        if (inGuild) { inGuild = false; world.setInsideGuild(false); player.x = guildReturnPos.x; player.z = guildReturnPos.z; }
+        cam.setMode('map');
+      } else if (panel.kind !== 'wonder') cam.setMode(inGuild ? 'interior' : 'play');
     },
   });
 
   ui.setSeed(currentSeed);
+  ui.audio = audio.settings;
 
   const input = new InputController(canvas, handheldDeck, {
     onInteract() {
@@ -381,21 +471,76 @@ async function runGame(mapOnly: boolean) {
           player.pushBackFromPortal(ui.panel.portalEvent.portal, state.at);
         }
         ui.setPanel({ kind: 'none' }, state);
+      } else if (ui.panel.kind === 'none' && inGuild) {
+        audio.click();
+        exitGuild();
       }
     },
     onToggleHandheld: toggleHandheld,
   });
 
   if (mapOnly) {
+    updateOverviewCamera(true);
     cam.setMode('map');
     uiRoot.innerHTML = `<div class="ht-panel" style="position:fixed;top:10px;left:10px;padding:8px 12px;pointer-events:auto;"><b>Hampi Valley Model (?view=map)</b> <a class="ht-btn" style="margin-left:8px;text-decoration:none;" href="./">Play Game</a></div>`;
   } else {
     cam.setMode('title');
     ui.setPanel({ kind: 'title', hasSave: Boolean(savedState), seed: currentSeed }, state);
+    updateOverviewCamera(true);
     const unlock = () => audio.unlock();
     for (const event of ['pointerdown', 'keydown', 'click']) {
       window.addEventListener(event, unlock, { capture: true, once: true });
     }
+  }
+
+  if (import.meta.env.DEV) {
+    void import('./dev/debugMenu.ts').then(({ mountDebugMenu }) => {
+      mountDebugMenu({
+        getState: () => state,
+        setStage: (st) => {
+          state.stage = st;
+          if (st >= 2) state.soldCount = Math.max(state.soldCount, 6);
+          syncShell(ui.panel);
+          ui.render(state, null);
+          persist();
+        },
+        teleport: (d) => {
+          if (inGuild) exitGuild();
+          state.at = d;
+          player.teleportToDistrict(d);
+          cam.setMode('play');
+          ui.setPanel({ kind: 'none' }, state);
+          syncShell(ui.panel);
+          persist();
+        },
+        enterGuild: () => {
+          if (ui.panel.kind === 'title') ui.setPanel({ kind: 'none' }, state);
+          enterGuild();
+        },
+        mutate: (fn) => {
+          fn(state);
+          syncShell(ui.panel);
+          ui.render(state, null);
+          persist();
+        },
+        setPinnedCue: (cue) => {
+          pinnedCue = cue;
+          ui.pinnedCue = cue;
+          syncShell(ui.panel);
+        },
+        getPinnedCue: () => pinnedCue,
+        playStinger: (id) => audio.stinger(id),
+        triggerEnding: (e) => {
+          state.ending = e;
+          ui.setPanel({ kind: 'ending' }, state);
+          syncShell(ui.panel);
+        },
+        resetSave: () => {
+          void webPlatform.remove(SAVE_KEY);
+          location.reload();
+        },
+      });
+    });
   }
 
   // Project ASI Museum numbered flags onto the 3D Valley Model during Title, Map, or ?view=map modes
@@ -439,26 +584,47 @@ async function runGame(mapOnly: boolean) {
     // Gameplay movement only when walking freely
     if (!mapOnly && ui.panel.kind === 'none' && !state.ending) {
       const mv = input.getMoveVector();
-      const portalEvent = player.step(dt, mv.x, mv.z, state.at);
-      if (portalEvent) {
-        if (state.stage === 0 || (portalEvent.targetDistrict === 'vitthala_bazaar' && state.stage < 2)) {
-          runCommand({ t: 'travel', to: portalEvent.targetDistrict });
-          player.pushBackFromPortal(portalEvent.portal, state.at);
-        } else if (portalEvent.portal.gate) {
-          audio.gate();
-          player.pushBackFromPortal(portalEvent.portal, state.at); // however the panel is closed, stay outside
-          ui.setPanel({ kind: 'gate', portalEvent }, state);
+      if (inGuild) {
+        const gi = world.guildInterior;
+        const spd = 7.2;
+        const nx = Math.max(gi.bounds[0], Math.min(gi.bounds[1], player.x + mv.x * spd * dt));
+        const nz = Math.max(gi.bounds[2], Math.min(gi.bounds[3], player.z + mv.z * spd * dt));
+        const blocked = (cx: number, cz: number) =>
+          gi.colliders.some(([bx, bz, bw, bd]) => Math.abs(cx - bx) < bw / 2 + 0.42 && Math.abs(cz - bz) < bd / 2 + 0.42);
+        const prevX = player.x, prevZ = player.z;
+        if (!blocked(nx, player.z)) player.x = nx;
+        if (!blocked(player.x, nz)) player.z = nz;
+        player.vx = (player.x - prevX) / Math.max(dt, 0.001);
+        player.vz = (player.z - prevZ) / Math.max(dt, 0.001);
+        if (Math.hypot(mv.x, mv.z) > 0.05) player.heading = Math.atan2(mv.x, mv.z);
+        if (player.z >= gi.exitZ && mv.z > 0.2) {
+          audio.click();
+          exitGuild();
         } else {
-          const evs = runCommand({ t: 'travel', to: portalEvent.targetDistrict });
-          if (evs.some((e) => e.t === 'moved')) {
-            player.stepThroughPortal(portalEvent.portal, portalEvent.targetDistrict);
+          const st = nearestGuildStation();
+          ui.tick(dt, state, st ? { kind: 'guild', label: st.label, dist: Math.hypot(player.x - st.x, player.z - st.z) } : null);
+        }
+      } else {
+        const portalEvent = player.step(dt, mv.x, mv.z, state.at);
+        if (portalEvent) {
+          if (portalBlock(state, portalEvent.portalIndex)) {
+            runCommand({ t: 'travel', to: portalEvent.targetDistrict }); // refusal toast; the bar itself stops the player
+          } else if (portalEvent.portal.gate) {
+            audio.gate();
+            player.pushBackFromPortal(portalEvent.portal, state.at); // however the panel is closed, stay outside
+            ui.setPanel({ kind: 'gate', portalEvent }, state);
           } else {
-            player.pushBackFromPortal(portalEvent.portal, state.at);
+            const evs = runCommand({ t: 'travel', to: portalEvent.targetDistrict });
+            if (evs.some((e) => e.t === 'moved')) {
+              player.stepThroughPortal(portalEvent.portal, portalEvent.targetDistrict);
+            } else {
+              player.pushBackFromPortal(portalEvent.portal, state.at);
+            }
           }
         }
+        const near = player.findNearestInteractable(state.at);
+        ui.tick(dt, state, near);
       }
-      const near = player.findNearestInteractable(state.at);
-      ui.tick(dt, state, near);
     }
 
     const speed = Math.hypot(player.vx, player.vz);
@@ -470,10 +636,14 @@ async function runGame(mapOnly: boolean) {
     cam.update(dt, w / h, player.x, player.z, player.vx, player.vz);
     renderer.render(world.scene, cam.camera);
 
-    const showFlags = mapOnly || (ui.panel.kind === 'map' && Boolean(ui.panel.diorama)) || ui.panel.kind === 'title';
+    const showFlags = !inGuild && (mapOnly || ui.panel.kind === 'map' || ui.panel.kind === 'title');
     flagsLayer.style.display = showFlags ? '' : 'none';
     if (showFlags) {
+      const viewState = ui.panel.kind === 'title' && savedState ? savedState : state;
+      const openDistricts = mapOnly ? DISTRICTS : DISTRICTS.filter((d) => !districtBlock(viewState, d.id));
       for (const { f, el } of flagNodes) {
+        const unlocked = mapOnly || openDistricts.some((d) => Math.abs(f.x - d.x) <= d.w / 2 + 4 && Math.abs(f.z - d.z) <= d.d / 2 + 4);
+        if (!unlocked) { el.style.display = 'none'; continue; }
         tmpProj.set(f.x, f.y, f.z).project(cam.camera);
         if (tmpProj.z > 1 || tmpProj.x < -1.05 || tmpProj.x > 1.05 || tmpProj.y < -1.05 || tmpProj.y > 1.05) {
           el.style.display = 'none';

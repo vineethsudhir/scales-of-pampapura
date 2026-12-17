@@ -1,3 +1,4 @@
+import { CylinderGeometry } from 'three';
 import { Kit, rng } from './kit.ts';
 import type { At } from './kit.ts';
 import type { PalKey } from './palette.ts';
@@ -7,8 +8,9 @@ const sides = [-1, 1];
 const quarter = Math.PI / 2;
 
 // A four-sided drum rotated onto its flats makes a hipped stone roof.
-function hip(k: Kit, w: number, h: number, taper: number, c: PalKey, at: At) {
-  k.cyl(taper * Math.SQRT1_2, Math.SQRT1_2, h, c, { ...at, ry: quarter / 2, s: [w, 1, w] }, 4);
+function hip(k: Kit, w: number, h: number, taper: number, c: PalKey, at: At, d = w) {
+  const roof = new CylinderGeometry(taper * Math.SQRT1_2, Math.SQRT1_2, h, 4, 1, false, quarter / 2);
+  k.geom(roof.translate(0, h / 2, 0), c, { ...at, s: [w, 1, d] });
 }
 
 const gopuram_virupaksha: ModelBuilder = () => {
@@ -103,6 +105,30 @@ function stoneElephant(k: Kit, x: number) {
     .cyl(.14, .09, .57, 'dressedStone', { x, y: .23, z: 2.82, rx: -.2 }, 6)
     .box(.54, .18, .47, 'graniteLight', { x, y: .94, z: 1.95 });
 }
+
+const hemakuta_hill: ModelBuilder = ({ seed } = {}) => {
+  const k = new Kit(), random = rng(seed);
+  k.box(7.9, 1.2, 8.8, 'graniteRust', { x: -1.85 })
+    .box(7.7, 1.2, 8.2, 'granite', { x: -1.75, y: 1.2 });
+  // Weathered boulders hold up the terrace and shoulder the stair.
+  for (const [x, z, r, h] of [[-5, -3.5, 1, 1.5], [-5, 3.5, 1, 1.4], [-1.9, 3.6, .9, 1.1], [.9, 3.5, 1, 1.2], [-2, -3.6, .9, 1.1],
+    [3.1, -3, 1.3, 1.9], [3.1, 3, 1.3, 1.7], [4.8, -3, 1.1, 1.1], [4.8, 3, 1.1, 1]] as const)
+    k.ball(1, random() < .4 ? 'graniteLight' : 'granite', { x, y: h * .98, z, s: [r, h, r * .95], ry: random() });
+  for (let i = 0; i < 6; i++) k.box(.67, .4 * (6 - i), 3.2, i % 2 ? 'dressedStone' : 'plasterShade', { x: 2.4 + i * .65 });
+  // One of the hill's early shrines: plain walls, a stepped pyramid roof.
+  k.box(3.4, .3, 4, 'graniteDark', { x: -3.6, y: 2.4 })
+    .box(2.6, 1.75, 3, 'dressedStone', { x: -3.8, y: 2.7 })
+    .box(.12, 1.3, .9, 'ink', { x: -2.46, y: 2.7 })
+    .box(3.3, .22, 3.8, 'graniteLight', { x: -3.6, y: 4.45 });
+  for (const z of [-1.5, 1.5]) k.box(.34, 1.75, .34, 'granite', { x: -2.15, y: 2.7, z });
+  for (let i = 0; i < 4; i++) k.box(2.8 - i * .6, .42, 3.2 - i * .7, i % 2 ? 'sand' : 'plasterShade', { x: -3.8, y: 4.67 + i * .42 });
+  k.ball(.28, 'gold', { x: -3.8, y: 6.55, s: [1, 1.3, 1] }, 0)
+    .ball(.2, 'turmeric', { x: -1.6, y: 2.75, z: .9, mat: 'glow' }, 0);
+  const g = new Kit().box(2, .75, .8, 'wood').box(2.1, .1, .9, 'woodDark', { y: .75 }).box(2.3, .1, 1.1, 'vermilion', { y: 2.1, z: -.1, rx: .12 });
+  for (const x of [-1, 1]) g.box(.1, 2.1, .1, 'woodDark', { x, z: -.4 });
+  for (let i = 0; i < 6; i++) g.ball(.17, (['turmeric', 'rose', 'cream'] as const)[i % 3]!, { x: -.8 + i * .32, y: .95 }, 0);
+  return k.part('garlands', g, { x: .6, y: 2.4, z: -2.9 }).finish('hemakuta_hill');
+};
 
 const stone_chariot: ModelBuilder = () => {
   const k = new Kit();
@@ -477,7 +503,122 @@ const moorish_watchtower: ModelBuilder = () => {
   return k.finish('moorish_watchtower');
 };
 
+// Shared bracket capitals, with seven resonant shafts around each mandapa core.
+function pillar(k: Kit, x: number, y: number, z: number, style: PalKey = 'dressedStone') {
+  k.box(.72, .4, .72, 'granite', { x, y, z })
+    .box(.32, 2, .32, style, { x, y: y + .4, z })
+    .cyl(.46, .2, .3, style === 'woodDark' ? 'gold' : 'graniteLight', { x, y: y + 2.4, z })
+    .box(1, .3, .7, 'sand', { x, y: y + 2.7, z });
+  if (style === 'woodDark') {
+    for (const dy of [.5, 2.1]) k.box(.44, .14, .44, 'gold', { x, y: y + dy, z });
+  }
+  if (style === 'graniteDark') for (let i = 0; i < 7; i++) {
+    const a = i * Math.PI * 2 / 7;
+    k.box(.12, 2.2, .12, 'plasterShade', { x: x + .31 * Math.sin(a), y: y + .4, z: z + .31 * Math.cos(a), ry: a });
+  }
+}
+
+const vitthala_temple: ModelBuilder = () => {
+  const k = new Kit();
+  for (const side of sides) {
+    const x = side * 3.2;
+    k.box(3.6, .6, 8, 'graniteDark', { x })
+      .box(3.4, 3, 5, 'dressedStone', { x, y: .6, z: -1 })
+      .box(3.6, .4, 8, 'graniteLight', { x, y: 3.6 });
+    for (const z of [2, 3.5]) for (const dx of [-1, 1]) pillar(k, x + dx, .6, z);
+    for (let i = 0; i < 3; i++) hip(k, 2.5 - i * .5, .5, .65, 'granite', { x, y: 4 + i * .5, z: 2.7 });
+    k.dome(.55, 'ochreLight', { x, y: 5.5, z: 2.7 });
+  }
+  k.box(2.8, .4, 6, 'graniteLight', { y: 3.6, z: -1 });
+  for (let i = 0; i < 7; i++) {
+    const y = 4 + i, w = 9 - i, d = 5 - i * .5;
+    k.box(w, .8, d, i % 2 ? 'granite' : 'ochre', { y, z: -1 })
+      .box(w + .6, .2, d + .8, 'sand', { y: y + .8, z: -1 });
+    for (let j = -2; j <= 2; j++) {
+      const x = w * j / 5, z = d / 2 - .9;
+      k.box(w * .14, .8, .5, 'graniteLight', { x, y, z })
+        .box(w * .07, .5, .2, 'ochreDark', { x, y, z: z + .2 })
+        .prism([[-w * .08, 0], [0, .3], [w * .08, 0]], .3, 'sand', { x, y: y + .5, z: z + .25 });
+    }
+  }
+  k.prism([[-1, 0], [-.6, .6], [.6, .6], [1, 0]], 3.6, 'ochre', { y: 11, z: -1, ry: quarter });
+  for (let i = -3; i <= 3; i++) k.cone(.2, .4, 'gold', { x: i * .5, y: 11.6, z: -1 });
+  return k.finish('vitthala_temple');
+};
+
+const musical_hall: ModelBuilder = () => {
+  const k = new Kit();
+  k.box(9, .3, 6, 'graniteDark').box(8.6, .5, 5.6, 'granite', { y: .3 })
+    .box(9, .2, 6, 'graniteLight', { y: .8 });
+  for (const z of [-2, 0, 2]) for (let i = -2; i <= 2; i++) pillar(k, i * 1.8, 1, z, 'graniteDark');
+  for (let i = -7; i <= 7; i++) {
+    k.box(.24, .24, .2, 'sand', { x: i * .55, y: .38, z: 2.85, rz: quarter / 2 });
+  }
+  k.prism([[-3, 0], [-2.9, .3], [-2.6, .5], [2.6, .5], [2.9, .3], [3, 0]], 9, 'dressedStone', { y: 4, ry: quarter })
+    .box(8, .3, 5, 'graniteDark', { y: 4.5 })
+    .box(8.4, .4, 5.2, 'graniteLight', { y: 4.8 });
+  return k.finish('musical_hall');
+};
+
+const royal_palace: ModelBuilder = () => {
+  const k = new Kit();
+  // Sprawling low-slung 3-tier dark-schist Royal Enclosure plinth (18 x 9.6)
+  for (let i = 0; i < 3; i++) {
+    const w = 18 - i * 1.4, d = 9.6 - i * 1.1, y = i * .55;
+    k.box(w, .42, d, 'schist', { y, z: -1 })
+      .box(w, .13, d, 'dressedStone', { y: y + .42, z: -1 });
+  }
+  // Wide grand front staircase with carved stone balustrades on +Z
+  for (let i = 0; i < 9; i++) {
+    const z = 5.75 - i * .26, h = .18 * (i + 1);
+    k.box(3.4, h, .28, 'graniteLight', { z });
+    for (const side of sides) {
+      k.box(.32, h + .35, .28, 'graniteDark', { x: side * 1.86, z });
+    }
+  }
+  // Flanking low-slung courtyard wings (East & West imperial pavilions)
+  for (const side of sides) {
+    const wx = side * 6.4;
+    k.box(4.2, 2.2, 6.4, 'plaster', { x: wx, y: 1.65, z: -1.1 })
+      .box(4.4, .25, 6.6, 'plasterShade', { x: wx, y: 3.85, z: -1.1 });
+    hip(k, 4.8, .75, .62, 'terracotta', { x: wx, y: 4.1, z: -1.1 }, 7.0);
+    k.box(.3, .22, 2.2, 'gold', { x: wx, y: 4.88, z: -1.1 });
+  }
+  // Central 100-pillar Royal Audience Hall colonnade & tiered low terracotta pavilion roof
+  for (const z of [-3.4, -1.6, .2, 1.8]) {
+    for (const x of [-3.4, -1.7, 0, 1.7, 3.4]) {
+      if (z === 1.8 && Math.abs(x) < 1) continue;
+      pillar(k, x, 1.65, z, 'woodDark');
+    }
+  }
+  k.box(9.2, .24, 6.6, 'woodDark', { y: 4.45, z: -1 });
+  hip(k, 10.2, .75, .74, 'terracotta', { y: 4.65, z: -1 }, 7.2);
+  hip(k, 7.2, .62, .58, 'terracotta', { y: 5.32, z: -1 }, 4.8);
+  k.box(4.4, .22, .35, 'gold', { y: 5.95, z: -1 });
+  return k.finish('royal_palace');
+};
+
+const palace_pavilion: ModelBuilder = () => {
+  const k = new Kit();
+  k.box(8, .2, 8, 'canal').box(6, .1, 6, 'verdigris', { y: .2, mat: 'water' });
+  for (let i = 0; i < 4; i++) {
+    const ry = i * quarter, c = Math.cos(ry), s = Math.sin(ry);
+    const span = i % 2 ? 6 : 8;
+    const edge = (y: number) => ({ x: s * 3.5, z: c * 3.5, y, ry });
+    k.box(span, .6, 1, 'plasterShade', edge(.2)).box(span, .3, 1, 'sand', edge(3.3));
+    for (const u of [-2.4, 0, 2.4]) {
+      arcade(k, 2.4, 2.5, .5, { x: s * 3.5 + u * c, z: c * 3.5 - u * s, y: .8, ry }, 'plaster');
+    }
+  }
+  k.cyl(1, .9, .4, 'plasterShade', { y: 3.6, z: -3 })
+    .dome(1, 'plaster', { y: 4, z: -3 }, 1, 8)
+    .cone(.2, .5, 'gold', { y: 5, z: -3 });
+  return k.finish('palace_pavilion');
+};
+
 export const MONUMENTS: BuilderMap<MonumentId> = {
+  vitthala_temple, musical_hall, royal_palace, palace_pavilion,
   gopuram_virupaksha, stone_chariot, lotus_mahal, elephant_stables, mahanavami_dibba,
   stepped_tank, aqueduct, nine_domed_mosque, moorish_watchtower,
+  hemakuta_hill,
 };

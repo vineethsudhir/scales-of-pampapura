@@ -67,6 +67,10 @@ describe('Offline PWA & GitHub Pages readiness', () => {
     assert.ok(builtAssets.length >= 2, 'JS and CSS assets built');
     for (const file of builtAssets) {
       assert.ok(sw.includes(`"./assets/${file}"`), `sw.js precaches ./assets/${file}`);
+      if (file.endsWith('.js')) {
+        const js = readFileSync(join(DIST, 'assets', file), 'utf8');
+        assert.ok(!js.includes('__PAMPAPURA_DEV_DEBUG__'), 'dev debug menu is never shipped in production');
+      }
     }
   });
 });

@@ -1,18 +1,22 @@
-import { CARTS, C, GOOD, GOODS, MULT, RING, WORKER, WORKERS_LIST } from '../sim/data.ts';
-import type { DistrictId, GoodId, WorkerId } from '../sim/data.ts';
+import { CARTS, C, GOOD, GOODS, RING, WORKER, WORKERS_LIST } from '../sim/data.ts';
+import type { DeedId, DistrictId, GoodId, WorkerId } from '../sim/data.ts';
 import {
   buyBlock,
   buyPrice,
   creditLimit,
-  creditUnlocked,
   dailyCost,
+  deedBlock,
+  districtBlock,
   endowCost,
   era,
+  featureUnlocked,
   hireBlock,
   isGated,
   load,
   netWorth,
+  nextGoal,
   payrollCost,
+  portalBlock,
   ringDistance,
   seatOpen,
   sellPrice,
@@ -21,17 +25,29 @@ import {
   voyageOpen,
   workWage,
 } from '../sim/engine.ts';
-import type { Command, InsightId, SimEvent, SimState, WorkerReport } from '../sim/engine.ts';
+import type { Command, SimEvent, SimState, WorkerReport } from '../sim/engine.ts';
+import { parseAudioSettings } from '../engine/audio.ts';
+import type { AudioBus, AudioSettings } from '../engine/audio.ts';
+import { TRACK_LIST } from '../engine/music.ts';
+import type { Cue } from '../engine/music.ts';
 import type { NearbyInteractable, PortalEvent } from '../engine/player.ts';
 import {
+  deedLabel,
   DISTRICT_INFO,
   ENDING_TEXT,
   ERA_INFO,
   EVENT_TEXT,
   GOOD_INFO,
   INSIGHT_TEXT,
+  isLock,
+  LOCK_NAME,
+  lockAsk,
   NPC_PROFILES,
+  progressText,
   REFUSAL_TEXT,
+  signed,
+  STAGE_TEXT,
+  UNLOCK_TEXT,
   WATCH_LABELS,
 } from './text.ts';
 import { WONDER_IDS, WONDERS } from './wonders.ts';
@@ -46,7 +62,7 @@ export type ActivePanel =
   | { kind: 'wonder'; wonderId: string }
   | { kind: 'codex' }
   | { kind: 'gate'; portalEvent: PortalEvent; fromMap?: boolean }
-  | { kind: 'map'; diorama?: boolean }
+  | { kind: 'map' }
   | { kind: 'ledger'; lastSummary?: { day: number; costs: number; spoiled: Partial<Record<GoodId, number>>; payroll: WorkerReport[]; walkout: boolean; news?: string } }
   | { kind: 'destitute' }
   | { kind: 'ending' };
@@ -67,7 +83,9 @@ export interface UiCallbacks {
   onOpenLedger(): void;
   onOpenCodex(): void;
   onToggleHandheld(): void;
-  onToggleMute(): boolean;
+  /** Mute toggle, or one volume step on a bus. Returns the new settings to draw. */
+  onAudio(change: 'muted' | AudioBus): AudioSettings;
+  onPinMusic?(cue: Cue | null): void;
   onShareEnding(): Promise<string>;
   onPanelChanged(panel: ActivePanel): void;
 }
@@ -88,9 +106,8 @@ export class GameUI {
   private toastUntil = 0;
   private barkText = '';
   private barkTimer = 0;
-  private insightQueue: InsightId[] = [];
-  private muted = false;
-  private visited = new Set<DistrictId>(['hampi_bazaar']);
+  audio: AudioSettings = parseAudioSettings(null);
+  pinnedCue: Cue | null = null;
   private discoveredWonders = new Set<string>();
   private memory: Partial<Record<DistrictId, PriceMemory>> = {};
   private lastNearby: NearbyInteractable | null = null;
@@ -109,9 +126,7 @@ export class GameUI {
   }
 
   resetSessionMeta(state: SimState) {
-    this.visited = new Set<DistrictId>([state.at]);
     this.memory = {};
-    this.insightQueue = [];
     this.shareFeedback = '';
     this.recordDistrictPrices(state);
     this.pickBark(state.at);
@@ -120,7 +135,7 @@ export class GameUI {
   recordWonder(id: string) {
     if (id in WONDERS && !this.discoveredWonders.has(id)) {
       this.discoveredWonders.add(id);
-      this.toast(`Wonder Discovered: ${WONDERS[id]!.title} (${this.discoveredWonders.size}/${WONDER_IDS.length})`, 3400);
+      this.toast(`Wonder found: ${WONDERS[id]!.title} (${this.discoveredWonders.size}/${WONDER_IDS.length})`, 3400);
     }
   }
 
@@ -129,7 +144,6 @@ export class GameUI {
   }
 
   recordDistrictPrices(state: SimState) {
-    this.visited.add(state.at);
     const prices = {} as Record<GoodId, number>;
     for (const g of GOODS) prices[g] = buyPrice(state, g, state.at);
     this.memory[state.at] = { day: state.day, prices };
@@ -152,37 +166,29 @@ export class GameUI {
     this.recordDistrictPrices(state);
     for (const ev of events) {
       if (ev.t === 'refused') {
-        this.toast(REFUSAL_TEXT[ev.reason] ?? ev.reason);
+        this.toast(isLock(ev.reason) ? `${lockAsk(state, ev.reason)} to open ${LOCK_NAME[ev.reason]}.` : (REFUSAL_TEXT[ev.reason] ?? ev.reason));
       } else if (ev.t === 'worked') {
-        this.toast(`Honest Labour: earned +${ev.wage}p for 1 watch of your time!`);
+        this.toast(`A good shift: +${ev.wage}p.`);
+      } else if (ev.t === 'deed') {
+        this.toast([signed(ev.coin), ev.maryada && `+${ev.maryada} Maryada`].filter(Boolean).join(' · '));
       } else if (ev.t === 'hired') {
-        const w = WORKER[ev.worker];
-        this.toast(`Hired ${w.name} (${w.dailyWage}p fixed daily wage). Watch your cash buffer!`, 3600);
+        this.toast(ev.worker === 'stall_attendant' ? 'Your garland stall is open on Hemakuta Hill!' : `${WORKER[ev.worker].name} hired.`);
       } else if (ev.t === 'fired') {
-        this.toast(`Dismissed ${WORKER[ev.worker].name} from payroll.`);
+        this.toast(`${WORKER[ev.worker].name} let go.`);
       } else if (ev.t === 'stageUp') {
-        if (ev.stage === 1) {
-          this.toast('★ UNLOCKED: Local City Roads & Hiring NPC Workers! Open the Simple Map [M] to explore!', 4500);
-        } else if (ev.stage === 2) {
-          this.toast('★ MASTER TRADER UNLOCKED: Hundi Credit & Vitthala International Bazaar (across Sunka Toll Gates) are now open!', 4800);
-        }
+        this.toast(`★ ${STAGE_TEXT[ev.stage]}`, 4500);
+      } else if (ev.t === 'unlocked') {
+        if (UNLOCK_TEXT[ev.feature]) this.toast(`★ ${UNLOCK_TEXT[ev.feature]}`, 4000);
       } else if (ev.t === 'traded') {
-        const g = GOOD_INFO[ev.good].name;
-        if (ev.side === 'buy') this.toast(`Bought ${ev.qty} ${g} for ${ev.total}p`);
-        else {
-          const sign = ev.profit >= 0 ? '+' : '';
-          this.toast(`Sold ${ev.qty} ${g} for ${ev.total}p (${sign}${ev.profit}p profit)`);
-        }
+        const what = `${ev.qty} ${GOOD_INFO[ev.good].name}`;
+        this.toast(ev.side === 'buy' ? `Bought ${what} for ${ev.total}p.` : `Sold ${what}: ${ev.profit < 0 ? `${-ev.profit}p lost` : `${ev.profit}p gained`}.`);
       } else if (ev.t === 'moved') {
         this.pickBark(ev.to);
-        this.toast(ev.toll > 0 ? `Entered ${DISTRICT_INFO[ev.to].name} (Sunka toll: ${ev.toll}p)` : `Entered ${DISTRICT_INFO[ev.to].name}`);
+        this.toast(DISTRICT_INFO[ev.to].name + (ev.toll > 0 ? ` · toll ${ev.toll}p` : ''));
       } else if (ev.t === 'caught') {
-        this.toast(`CAUGHT ON THE NIGHT ROAD! Cargo seized, fine ${ev.fine}p, -20 Maryada!`, 4200);
+        this.toast(`Caught on the night road! Cargo seized, ${ev.fine}p fine, −20 Maryada.`, 4200);
       } else if (ev.t === 'defaulted') {
-        this.toast('HUNDI DEFAULT! Stock liquidated, -25 Maryada!', 4200);
-      } else if (ev.t === 'insight') {
-        this.insightQueue.push(ev.id);
-        this.toast(`Ledger Insight Unlocked: ${INSIGHT_TEXT[ev.id].title}!`, 3800);
+        this.toast('You could not repay. Goods seized, −25 Maryada.', 4200);
       } else if (ev.t === 'dayEnded') {
         const news = events.find((e) => e.t === 'news'); // emitted after dayEnded in the same batch
         const info = news && EVENT_TEXT[news.event];
@@ -200,14 +206,18 @@ export class GameUI {
         this.panel = { kind: 'ending' };
         this.cb.onPanelChanged(this.panel);
       } else if (ev.t === 'ok') {
-        if (ev.what === 'borrowed') this.toast('Hundi credit issued! Repay within 5 days.');
-        else if (ev.what === 'repaid') this.toast('Hundi settled in full!');
-        else if (ev.what === 'endowed') this.toast('Civic endowment recorded (+6 Maryada)!');
-        else if (ev.what === 'contract') this.toast('Guild contract accepted!');
-        else if (ev.what === 'delivered') this.toast('Guild contract delivered (+5 Maryada)!');
-        else if (ev.what === 'handcart' || ev.what === 'oxcart') this.toast(`Upgraded to ${ev.what.toUpperCase()}!`);
-        else if (ev.what === 'porter') this.toast(`Earned ${C.porterWage}p carrying loads at the bazaar.`);
-        else if (ev.what === 'nightRun') this.toast(`Slipped past the wall with ${C.nightPay}p (+2 Heat).`);
+        const said: Record<string, string> = {
+          borrowed: `The loan is yours. Repay within ${C.loanTerm} days.`,
+          repaid: 'Debt cleared!',
+          endowed: 'Your gift is carved in stone: +6 Maryada.',
+          contract: 'Contract taken.',
+          delivered: 'Contract delivered: +5 Maryada.',
+          handcart: 'A handcart of your own!',
+          oxcart: 'An ox-cart of your own!',
+          porter: `+${C.porterWage}p for carrying loads.`,
+          nightRun: `Past the wall with ${C.nightPay}p. The guards will remember.`,
+        };
+        if (said[ev.what]) this.toast(said[ev.what]!);
       }
     }
     this.render(state, this.lastNearby);
@@ -275,7 +285,7 @@ export class GameUI {
         parts.push(this.renderNpc(state, this.panel.npcId));
         break;
       case 'wonder':
-        parts.push(this.renderWonder(this.panel.wonderId));
+        parts.push(this.renderWonder(state, this.panel.wonderId));
         break;
       case 'codex':
         parts.push(this.renderCodex());
@@ -306,21 +316,22 @@ export class GameUI {
     return `
       <div class="ht-title-overlay">
         <div class="ht-panel ht-title-banner">
-          <div class="ht-sub" style="letter-spacing:0.12em;font-weight:800;">A VIJAYANAGARA MARKET TALE · PAMPAPURA 1505–1565</div>
           <h1>SCALES OF PAMPAPURA</h1>
-          <div class="ht-sub" style="margin-top:4px;">Start from nothing in Hampi Bazaar. Learn labour, trade, hiring and credit, and decide what the empire will remember you for.</div>
+          <div class="ht-sub" style="margin-top:4px;">A trader’s life in old Hampi, 1505.</div>
         </div>
         <div class="ht-panel ht-title-card">
           <div class="ht-row" style="justify-content:center;">
-            ${hasSave ? `<button class="ht-btn ht-btn-primary" data-act="continue">Continue Saved Run</button>` : ''}
-            <button class="ht-btn ${hasSave ? '' : 'ht-btn-primary'}" data-act="start-new">Start New Run</button>
+            ${hasSave ? `<button class="ht-btn ht-btn-primary" data-act="continue">Continue</button>` : ''}
+            <button class="ht-btn ${hasSave ? '' : 'ht-btn-primary'}" data-act="start-new">New Game</button>
           </div>
-          <div class="ht-row" style="justify-content:center;">
-            <label class="ht-sub" for="ht-seed">Market Seed:</label>
-            <input id="ht-seed" class="ht-input" type="number" value="${seed}" min="1" max="99999999" />
-            <button class="ht-btn" data-act="daily-seed">Today’s Seed</button>
-          </div>
-          <div class="ht-sub">WASD / Arrows or Drag to walk · <b>E / Space</b> interact · <b>M</b> Valley Map · <b>L</b> Ledger · <b>N</b> End Day</div>
+          <div class="ht-sub">Walk: drag, arrows or WASD · Act: <b>E</b></div>
+          <details class="ht-sub">
+            <summary>Choose a market</summary>
+            <div class="ht-row" style="justify-content:center;margin-top:6px;">
+              <input id="ht-seed" class="ht-input" type="number" aria-label="Market number" value="${seed}" min="1" max="99999999" />
+              <button class="ht-btn" data-act="daily-seed">Today’s</button>
+            </div>
+          </details>
         </div>
       </div>
     `;
@@ -333,46 +344,24 @@ export class GameUI {
     const worth = netWorth(state);
     const pips = Array.from({ length: C.watches }, (_, i) => `<span class="ht-pip ${i < state.watches ? 'on' : ''}"></span>`).join('');
 
+    const goal = nextGoal(state);
     let goalBadge = '';
-    if (state.day >= 8 && state.day <= C.courtDay) {
-      goalBadge = `<span class="ht-badge ht-badge-goal">Day 20 Seat: ${worth}/${C.seatWorth}p · Maryada ${state.maryada}/${C.seatMaryada}</span>`;
+    if (!goal && state.day <= C.courtDay) {
+      goalBadge = `<span class="ht-badge ht-badge-goal">Day 20 Court: ${worth}/${C.seatWorth}p · Maryada ${state.maryada}/${C.seatMaryada}</span>`;
     } else if (state.day >= C.voyageFrom && state.day <= C.voyageTo) {
-      goalBadge = `<span class="ht-badge ht-badge-goal">Vitthala Ship (Days 21–25): ${worth}/${C.voyageWorth}p · M ${state.maryada}/${C.voyageMaryada}</span>`;
+      goalBadge = `<span class="ht-badge ht-badge-goal">Ship at Vitthala: ${worth}/${C.voyageWorth}p · Maryada ${state.maryada}/${C.voyageMaryada}</span>`;
     } else if (state.day > C.voyageTo) {
-      goalBadge = `<span class="ht-badge ht-badge-warn">Talikota Looms · Day ${state.day}/${C.days}</span>`;
+      goalBadge = `<span class="ht-badge ht-badge-warn">War is near</span>`;
     }
 
     const loanBadge = state.loan
-      ? `<span class="ht-badge ht-badge-warn">Hundi ${state.loan.owed}p · due Day ${state.loan.dueDay}</span>`
+      ? `<span class="ht-badge ht-badge-warn">Owe ${state.loan.owed}p by Day ${state.loan.dueDay}</span>`
       : '';
     const heatBadge = state.heat > 0 ? `<span class="ht-badge ht-badge-warn">Heat ${state.heat}</span>` : '';
     const contractBadge = state.contract
-      ? `<span class="ht-badge ht-badge-good">Contract: ${state.contract.qty} ${GOOD_INFO[state.contract.good].name} → ${DISTRICT_INFO[state.contract.to].name} (by D${state.contract.byDay})</span>`
+      ? `<span class="ht-badge ht-badge-good">${state.contract.qty} ${GOOD_INFO[state.contract.good].name} → ${DISTRICT_INFO[state.contract.to].name} by Day ${state.contract.byDay}</span>`
       : '';
-    const workerBadge = state.workers.length > 0
-      ? `<span class="ht-badge">Staff ${state.workers.length} (${payrollCost(state)}p/d)</span>`
-      : '';
-
-    let guideStrip = '';
-    if (state.stage === 0) {
-      const wDone = state.workedCount >= 1;
-      const bDone = state.boughtCount >= 1;
-      guideStrip = `<div class="ht-panel" style="padding:5px 10px;background:#fff6dc;font-size:12px;pointer-events:auto;">
-        <b>Learn the Basics (Hampi Bazaar Only):</b>
-        ${wDone ? '✅' : '①'} <button class="ht-btn" style="min-height:24px;padding:2px 7px;" data-act="open-work">Work 1 Watch (+${workWage(state)}p)</button>
-        · ${bDone ? '✅' : '②'} <button class="ht-btn" style="min-height:24px;padding:2px 7px;" data-act="open-trade">Buy Starter Cargo</button>
-        → <i>Unlocks City Roads &amp; Hiring!</i>
-      </div>`;
-    } else if (state.stage === 1) {
-      const arbDone = state.insights.includes('spatial_arbitrage');
-      guideStrip = `<div class="ht-panel" style="padding:5px 10px;background:#fff6dc;font-size:12px;pointer-events:auto;">
-        <b>Step 2 (Local Bazaars):</b>
-        ${arbDone ? '✅' : '①'} Buy pepper in Hampi, sell it in <b>Krishna Bazaar</b> (road south)
-        · ② Try <button class="ht-btn" style="min-height:24px;padding:2px 7px;" data-act="open-work">Hiring a Worker</button>
-        → <i>Unlocks Hundi Credit &amp; Vitthala International Bazaar!</i>
-      </div>`;
-    }
-
+    const open = featureUnlocked(state, 'map'); // the first road is open: Maryada, map and ledger now mean something
     const showBottom = this.panel.kind === 'none';
 
     return `
@@ -387,19 +376,18 @@ export class GameUI {
           <div class="ht-row">
             ${loanBadge}
             ${heatBadge}
-            ${workerBadge}
             ${goalBadge}
             ${contractBadge}
           </div>
         </div>
         <div class="ht-panel ht-hud-card" style="align-items:flex-end;text-align:right;">
           <div class="ht-row" style="justify-content:flex-end;">
-            <span class="ht-title-tag" title="Liquid cash">${state.cash}p</span>
+            <span class="ht-title-tag" title="Coin">${state.cash}p</span>
             <span class="ht-badge">Worth ${worth}p</span>
           </div>
           <div class="ht-row" style="justify-content:flex-end;">
-            <span class="ht-sub">Maryada (Honour) <b>${state.maryada}</b></span>
-            <span class="ht-sub">${cart.id.toUpperCase()} <b>${curLoad}/${cart.cap}</b></span>
+            ${open ? `<span class="ht-sub">Maryada (Honour) <b>${state.maryada}</b></span>` : ''}
+            <span class="ht-sub">${state.cart ? 'Cart' : 'Pack'} <b>${curLoad}/${cart.cap}</b></span>
           </div>
           ${state.rumour ? `<div class="ht-sub" style="color:var(--indigo);font-weight:700;">Whisper: ${esc(EVENT_TEXT[state.rumour.event]?.title ?? state.rumour.event)}</div>` : ''}
         </div>
@@ -407,18 +395,15 @@ export class GameUI {
       ${
         showBottom
           ? `<div class="ht-hud-bottom">
-              ${guideStrip}
-              ${nearby ? `<button class="ht-prompt" data-act="interact">[E] ${esc(this.promptText(nearby))}</button>` : ''}
-              ${this.barkText && state.stage > 0 ? `<div class="ht-bark">${esc(this.barkText)}</div>` : ''}
+              ${goal ? `<div class="ht-panel ht-goal"><b>Next: ${LOCK_NAME[goal.lock]}</b> ${progressText(goal)} <span class="ht-sub">or Day ${goal.byDay}</span></div>` : ''}
+              ${nearby ? `<button class="ht-prompt" data-act="interact">[E] ${esc(this.promptText(nearby, state))}</button>` : ''}
+              ${this.barkText && open && !nearby ? `<div class="ht-bark">${esc(this.barkText)}</div>` : ''}
               <div class="ht-actionbar">
-                <button class="ht-btn ht-btn-primary" data-act="open-trade">Bazaar</button>
-                <button class="ht-btn ht-btn-good" data-act="open-work">Work &amp; Hire</button>
-                <button class="ht-btn" data-act="open-map">Simple Map [M]</button>
-                <button class="ht-btn" data-act="open-codex">Wonders (${this.discoveredWonders.size}/${WONDER_IDS.length})</button>
-                <button class="ht-btn" data-act="open-ledger">Ledger [L]</button>
-                <button class="ht-btn" data-act="end-day">End Day [N]</button>
-                <button class="ht-btn" data-act="toggle-handheld">Pocket Mode</button>
-                <button class="ht-btn" data-act="toggle-mute">${this.muted ? 'Sound: Off' : 'Sound: On'}</button>
+                <button class="ht-btn ht-btn-primary" data-act="open-trade">Trade</button>
+                <button class="ht-btn ht-btn-good" data-act="open-work">${featureUnlocked(state, 'hire') ? 'Work &amp; Hire' : 'Work'}</button>
+                ${open ? `<button class="ht-btn" data-act="open-map">Map [M]</button><button class="ht-btn" data-act="open-ledger">Ledger [L]</button>` : ''}
+                <button class="ht-btn" data-act="end-day">Sleep [N]</button>
+                <button class="ht-btn" data-act="audio" data-bus="muted">${this.audio.muted ? 'Sound: Off' : 'Sound: On'}</button>
               </div>
             </div>`
           : ''
@@ -426,44 +411,57 @@ export class GameUI {
     `;
   }
 
-  private promptText(nearby: NearbyInteractable): string {
+  private promptText(nearby: NearbyInteractable, state: SimState): string {
+    const lock = nearby.portalIndex !== undefined && portalBlock(state, nearby.portalIndex);
+    if (lock) return `${nearby.label} closed · ${lockAsk(state, lock)}`;
     if (nearby.kind === 'npc' && nearby.place?.id && NPC_PROFILES[nearby.place.id]) {
       return `Talk to ${NPC_PROFILES[nearby.place.id]!.name}`;
     }
     if (nearby.kind === 'wonder' && nearby.wonderId && WONDERS[nearby.wonderId]) {
-      return `Inspect ${WONDERS[nearby.wonderId]!.title}`;
+      return `Visit ${WONDERS[nearby.wonderId]!.title}`;
     }
-    if (nearby.kind === 'guild') return 'Enter Ayyavole Guild Hall';
+    if (nearby.kind === 'guild') return nearby.label && nearby.label !== 'Guild Hall' ? nearby.label : 'Enter the Guild Hall';
     if (nearby.kind === 'stall') return `Trade at ${nearby.label}`;
     return `Approach ${nearby.label}`;
   }
 
-  private renderWonder(wonderId: string): string {
+  private renderWonder(state: SimState, wonderId: string): string {
     const w = WONDERS[wonderId] ?? WONDERS.gopuram_virupaksha!;
+    const deeds = w.deeds.map((id) => {
+      const blk = deedBlock(state, id);
+      if (blk === 'deed_away') return '';
+      return `<button class="ht-btn ${w.deeds[0] === id ? 'ht-btn-primary' : 'ht-btn-good'}" data-act="deed" data-deed="${id}" ${blk ? 'disabled' : ''}>${blk === 'deed_done' ? '✓ ' : ''}${deedLabel(id)}</button>`;
+    }).join('');
+    const stall = wonderId === 'hemakuta_hill' && featureUnlocked(state, 'hire') ? this.stallButton(state) : '';
+    const jukebox = wonderId === 'musical_hall'
+      ? `<div class="ht-box">
+          <b>Strike the Musical Pillars</b>
+          <div class="ht-sub">Choose a raga for the valley, or let each quarter play its own.</div>
+          <div class="ht-row" style="margin-top:6px;">
+            <button class="ht-btn ${this.pinnedCue === null ? 'ht-btn-primary' : ''}" data-act="pin-music" data-cue="">Auto (by quarter)</button>
+            ${TRACK_LIST.map((t) => `<button class="ht-btn ${this.pinnedCue === t.id ? 'ht-btn-primary' : ''}" data-act="pin-music" data-cue="${t.id}" title="${esc(t.raga)} · ${esc(t.place)}">${esc(t.title)}</button>`).join('')}
+          </div>
+        </div>`
+      : '';
     return `
       <div class="ht-dialogue-wrap">
         <div class="ht-panel ht-dialogue">
           <div class="ht-modal-head">
-            <div>
-              <div class="ht-sub" style="font-weight:800;color:var(--verdigris);">${esc(w.asiNumber)} · ${esc(w.category)}</div>
-              <div class="ht-modal-title">${esc(w.title)}</div>
-              <div class="ht-sub">${esc(w.eraNote)}</div>
-            </div>
+            <div class="ht-modal-title">${esc(w.title)}</div>
             <button class="ht-btn" data-act="close">Close [Esc]</button>
           </div>
-          <div><b>Architectural & Engineering Marvel:</b> ${esc(w.greatness)}</div>
-          <div><b>City Planning & Amenities:</b> ${esc(w.cityPlanning)}</div>
-          <div class="ht-quote"><b>Cultural Fusion:</b> ${esc(w.culturalConnections)}</div>
-          <div class="ht-row" style="justify-content:space-between;">
-            <span class="ht-sub">Wonders Catalogued: <b>${this.discoveredWonders.size}/${WONDER_IDS.length}</b></span>
-            <div class="ht-row">
-              <button class="ht-btn" data-act="open-codex">All Wonders Codex</button>
-              <button class="ht-btn ht-btn-primary" data-act="close">Continue</button>
-            </div>
-          </div>
+          <div>${esc(w.line)}</div>
+          ${jukebox}
+          <div class="ht-row">${deeds}${stall}</div>
         </div>
       </div>
     `;
+  }
+
+  private stallButton(state: SimState): string {
+    const def = WORKER.stall_attendant;
+    if (state.workers.includes(def.id)) return `<span class="ht-badge ht-badge-good">Your garland stall · +${def.revMin}p every night</span>`;
+    return `<button class="ht-btn ht-btn-primary" data-act="hire-worker" data-worker="${def.id}" ${hireBlock(state, def.id) ? 'disabled' : ''}>Open a garland stall · −${def.hireCost}p · +${def.revMin}p every night</button>`;
   }
 
   private renderCodex(): string {
@@ -471,15 +469,13 @@ export class GameUI {
       const w = WONDERS[id]!;
       const seen = this.discoveredWonders.has(id);
       return `
-        <div class="ht-box" style="${seen ? 'background:#fff6dc;' : 'opacity:0.88;'}">
-          <div class="ht-row" style="justify-content:space-between;">
-            <b>${seen ? '★ ' : ''}${esc(w.title)}</b>
-            <span class="ht-badge ${seen ? 'ht-badge-good' : ''}">${esc(w.category)}</span>
-          </div>
+        <details class="ht-box" style="${seen ? 'background:#fff6dc;' : ''}">
+          <summary><b>${seen ? '★ ' : ''}${esc(w.title)}</b> <span class="ht-sub">${esc(w.category)}</span></summary>
           <div class="ht-sub">${esc(w.asiNumber)} · ${esc(w.eraNote)}</div>
-          <div style="font-size:12px;">${esc(w.greatness)}</div>
-          <div class="ht-sub"><b>City Planning:</b> ${esc(w.cityPlanning)}</div>
-        </div>
+          <div>${esc(w.greatness)}</div>
+          <div>${esc(w.cityPlanning)}</div>
+          <div class="ht-quote">${esc(w.culturalConnections)}</div>
+        </details>
       `;
     }).join('');
 
@@ -487,10 +483,7 @@ export class GameUI {
       <div class="ht-backdrop" data-act="close-backdrop">
         <div class="ht-panel ht-modal">
           <div class="ht-modal-head">
-            <div>
-              <div class="ht-modal-title">Vijayanagara Wonders & City Planning (${this.discoveredWonders.size}/${WONDER_IDS.length})</div>
-              <div class="ht-sub">Walk up to monuments with turquoise markers and press [E] / [A] to inspect their engineering & cultural fusion.</div>
-            </div>
+            <div class="ht-modal-title">Wonders of Hampi (${this.discoveredWonders.size}/${WONDER_IDS.length})</div>
             <button class="ht-btn ht-btn-primary" data-act="close">Close [Esc]</button>
           </div>
           ${cards}
@@ -500,7 +493,6 @@ export class GameUI {
   }
 
   private renderTrade(state: SimState): string {
-    const distIdx = RING.indexOf(state.at);
     const dist = DISTRICT_INFO[state.at];
     const cart = CARTS[state.cart]!;
     const goodsToShow = visibleGoods(state);
@@ -508,7 +500,6 @@ export class GameUI {
     const rows = goodsToShow.map((g) => {
       const bp = buyPrice(state, g);
       const sp = sellPrice(state, g);
-      const structural = Math.round(GOOD[g].base * MULT[g][distIdx]!);
       const rel = bp / GOOD[g].base;
       const cls = rel <= 0.88 ? 'ht-price-low' : rel >= 1.15 ? 'ht-price-high' : '';
       const arrow = rel <= 0.88 ? '▼ Cheap' : rel >= 1.15 ? '▲ Dear' : '• Fair';
@@ -517,7 +508,7 @@ export class GameUI {
       const block = buyBlock(state, g);
       const lockNote =
         block === 'vitthala_only'
-          ? 'Buy in Vitthala (Toll Gate)'
+          ? 'Vitthala only'
           : block === 'licence'
             ? `Need ${GOOD[g].minMaryada} Maryada`
             : g === 'horse' && cart.horses === 0
@@ -531,7 +522,7 @@ export class GameUI {
             <span class="ht-sub">${esc(GOOD_INFO[g].note)}</span>
           </td>
           <td class="${cls}">
-            ${bp}p<br/><span class="ht-sub">${arrow} (norm ${structural}p)</span>
+            ${bp}p<br/><span class="ht-sub">${arrow}</span>
           </td>
           <td>${sp}p</td>
           <td><b>${held}</b><br/><span class="ht-sub">avg ${avg}</span></td>
@@ -558,88 +549,65 @@ export class GameUI {
 
     const canDeliver = state.contract && state.contract.to === state.at && state.inv[state.contract.good] >= state.contract.qty;
 
-    const zoneBadge =
-      state.at === 'vitthala_bazaar'
-        ? '<span class="ht-badge ht-badge-goal">★ INTERNATIONAL EXCHANGE · Foreign Merchants (Toll Zone)</span>'
-        : '<span class="ht-badge">LOCAL INTERNAL BAZAAR · Domestic Traders Only</span>';
-
     return `
       <div class="ht-backdrop" data-act="close-backdrop">
         <div class="ht-panel ht-modal">
           <div class="ht-modal-head">
             <div>
-              <div class="ht-modal-title">${esc(dist.name)} — Bazaar Exchange</div>
-              <div class="ht-row" style="margin-top:3px;">${zoneBadge}</div>
-              <div class="ht-sub" style="margin-top:2px;">Prices move as you buy and sell. Cash: <b>${state.cash}p</b> · Load: <b>${load(state)}/${cart.cap}</b></div>
+              <div class="ht-modal-title">${esc(dist.name)}</div>
+              <div class="ht-sub">Coin <b>${state.cash}p</b> · ${state.cart ? 'Cart' : 'Pack'} <b>${load(state)}/${cart.cap}</b></div>
             </div>
             <button class="ht-btn" data-act="close">Close [Esc]</button>
           </div>
           ${
             canDeliver
               ? `<div class="ht-box" style="background:#dff0df;">
-                  <b>Guild Contract Ready to Deliver!</b>
-                  <span>Deliver ${state.contract!.qty} ${GOOD_INFO[state.contract!.good].name} here for <b>${state.contract!.reward}p</b> and <b>+5 Maryada</b>.</span>
-                  <div><button class="ht-btn ht-btn-good" data-act="deliver-contract">Deliver Contract</button></div>
+                  <div><button class="ht-btn ht-btn-good" data-act="deliver-contract">Deliver ${state.contract!.qty} ${GOOD_INFO[state.contract!.good].name} · +${state.contract!.reward}p · +5 Maryada</button></div>
                 </div>`
               : ''
           }
           <table class="ht-table">
             <thead>
-              <tr><th>Commodity</th><th>Buy</th><th>Sell</th><th>Held</th><th>Buy</th><th>Sell</th></tr>
+              <tr><th>Goods</th><th>Buy</th><th>Sell</th><th>Held</th><th>Buy</th><th>Sell</th></tr>
             </thead>
             <tbody>${rows}</tbody>
           </table>
-          <div class="ht-row" style="justify-content:space-between;">
-            <span class="ht-sub">Tip: Buying drives local prices up; dumping bulk drives them down.</span>
-            <button class="ht-btn" data-act="open-guild">Guild & Hundi</button>
-          </div>
+          ${this.guildOpen(state) ? `<div class="ht-row" style="justify-content:flex-end;"><button class="ht-btn" data-act="open-guild">Guild Hall</button></div>` : ''}
         </div>
       </div>
     `;
   }
 
+  private guildOpen(state: SimState): boolean {
+    return (['cart', 'endow', 'contracts', 'credit'] as const).some((f) => featureUnlocked(state, f));
+  }
+
   private renderWorkHire(state: SimState): string {
     const wage = workWage(state);
-    const distName = DISTRICT_INFO[state.at].name;
-    const jobTitle =
-      state.at === 'hampi_bazaar' ? 'Haul Spice Sacks at Hampi Bazaar'
-      : state.at === 'krishna_bazaar' ? 'Tend Irrigation Sluices & Paddy Carts'
-      : state.at === 'pan_supari' ? 'Carry Timber & Festival Banners'
-      : state.at === 'vitthala_bazaar' ? 'Unload Foreign Crates at the Ferry'
-      : 'Assist Local Bazaar Merchants';
+    // [on foot, with a cart]: a cart is only worth extra pay on a job that uses it
+    const jobs = {
+      hampi_bazaar: ['Haul pepper sacks', 'Cart pepper sacks'], krishna_bazaar: ['Tend the sluices', 'Cart grain from the fields'],
+      pan_supari: ['Carry festival timber', 'Cart festival timber'], moorish_quarter: ['Carry bales', 'Cart bales'],
+      vitthala_bazaar: ['Unload foreign crates', 'Cart foreign crates'], soolai_bazaar: ['Sweep the gem row', 'Cart stone to the gem cutters'],
+    }[state.at];
+    const job = jobs[state.cart ? 1 : 0];
+    const { workBonus } = CARTS[state.cart]!;
 
-    const workerCards = WORKERS_LIST.map((wId) => {
-      const def = WORKER[wId];
-      const hired = state.workers.includes(wId);
-      const blk = hireBlock(state, wId);
-      const lockText =
-        blk === 'stage_locked'
-          ? def.minStage === 1 ? 'Unlocks after Hampi Bazaar basics (Stage 1)' : 'Unlocks at Master Trader (Stage 2)'
-          : blk === 'licence'
-            ? `Needs ${def.minMaryada} Maryada`
-            : blk === 'cash'
-              ? `Need ${def.hireCost}p upfront`
-              : '';
-
+    const cards = WORKERS_LIST.filter((w) => hireBlock(state, w) !== 'stage_locked').map((w) => {
+      const def = WORKER[w];
+      const hired = state.workers.includes(w);
+      const blk = hireBlock(state, w);
+      const steady = def.dailyWage === 0;
+      const label = blk === 'licence' ? `Needs ${def.minMaryada} Maryada` : `${steady ? 'Open' : 'Hire'} · −${def.hireCost}p`;
       return `
         <div class="ht-box" style="${hired ? 'background:#dff0df;' : ''}">
-          <div class="ht-row" style="justify-content:space-between;">
-            <b>${esc(def.name)}</b>
-            ${hired ? '<span class="ht-badge ht-badge-good">EMPLOYED</span>' : `<span class="ht-badge">Hire: ${def.hireCost}p</span>`}
-          </div>
-          <div class="ht-sub">${esc(def.role)}</div>
-          <div style="font-size:12px;">
-            <b>Fixed Wage:</b> <span style="color:var(--vermilion);">-${def.dailyWage}p/day</span> ·
-            <b>Daily Revenue:</b> ${def.revMin}–${def.revMax}p
-          </div>
-          <div class="ht-sub">Risk: You MUST pay ${def.dailyWage}p every night even if they only bring in ${def.revMin}p!</div>
-          <div style="margin-top:4px;">
-            ${
-              hired
-                ? `<button class="ht-btn ht-btn-danger" data-act="fire-worker" data-worker="${wId}">Dismiss Worker</button>`
-                : `<button class="ht-btn ht-btn-primary" data-act="hire-worker" data-worker="${wId}" ${blk ? 'disabled' : ''}>${lockText || `Hire (${def.hireCost}p)`}</button>`
-            }
-          </div>
+          <b>${esc(def.name)}</b>
+          <div class="ht-sub">${steady ? `${esc(def.role)}.<br/><b>+${def.revMin}p every night</b>, and a kinder name.` : `Brings ${def.revMin}–${def.revMax}p a night.<br/><b>Wage ${def.dailyWage}p</b>, even on a slow day.`}</div>
+          <div>${
+            hired
+              ? `<button class="ht-btn" data-act="fire-worker" data-worker="${w}">${steady ? 'Close the stall' : 'Let go'}</button>`
+              : `<button class="ht-btn ht-btn-primary" data-act="hire-worker" data-worker="${w}" ${blk ? 'disabled' : ''}>${label}</button>`
+          }</div>
         </div>
       `;
     }).join('');
@@ -648,23 +616,16 @@ export class GameUI {
       <div class="ht-backdrop" data-act="close-backdrop">
         <div class="ht-panel ht-modal">
           <div class="ht-modal-head">
-            <div>
-              <div class="ht-modal-title">Labour &amp; Hiring — ${esc(distName)}</div>
-              <div class="ht-sub">Trade your own time for safe wages, or hire NPC workers and take on employer risk.</div>
-            </div>
+            <div class="ht-modal-title">${cards ? 'Work &amp; Hire' : 'Work'}</div>
             <button class="ht-btn" data-act="close">Close [Esc]</button>
           </div>
           <div class="ht-box" style="background:#fff6dc;">
-            <b>Your Own Labour (Trade Time for Money)</b>
-            <div>${esc(jobTitle)}: spend <b>1 Watch</b> to earn <b>+${wage} panam</b> with zero market risk.</div>
-            <div class="ht-sub">Watches left today: <b>${state.watches}/${C.watches}</b> · Cash: <b>${state.cash}p</b></div>
-            <div><button class="ht-btn ht-btn-good" data-act="do-work" ${state.watches < 1 ? 'disabled' : ''}>Work 1 Watch (+${wage}p)</button></div>
+            <div><button class="ht-btn ht-btn-good" data-act="do-work" ${state.watches < 1 ? 'disabled' : ''}>${job} · 1 watch · +${wage}p</button></div>
+            <div class="ht-sub">Watches left <b>${state.watches}/${C.watches}</b> · Coin <b>${state.cash}p</b></div>
+            ${workBonus ? `<div class="ht-sub">Your ${state.cart === 1 ? 'handcart' : 'ox-cart'} earns <b>${workBonus}p</b> of that.</div>` : ''}
           </div>
-          <div>
-            <b>Hire NPC Workers (${state.workers.length}/3 employed · Fixed Payroll: ${payrollCost(state)}p/day)</b>
-            <div class="ht-sub">Hired workers settle automatically each night. After a slow day, hold at least <b>${dailyCost(state) + payrollCost(state)}p</b> (tomorrow’s wages + living) or they walk out: −10 Maryada.</div>
-          </div>
-          <div class="ht-grid-2">${workerCards}</div>
+          ${cards ? `<div class="ht-grid-2">${cards}</div>` : ''}
+          ${payrollCost(state) ? `<div class="ht-sub">Keep <b>${dailyCost(state) + payrollCost(state)}p</b> in hand, or unpaid workers leave: −10 Maryada.</div>` : ''}
         </div>
       </div>
     `;
@@ -672,70 +633,42 @@ export class GameUI {
 
   private renderGuild(state: SimState): string {
     const limit = creditLimit(state);
-    const unlocked = creditUnlocked(state);
-    const nextCart = CARTS[state.cart + 1];
+    const next = CARTS[state.cart + 1];
     const eCost = endowCost(state);
-    const curCart = CARTS[state.cart]!;
+    const deal = (k: NonNullable<SimState['board']>) =>
+      `<b>${k.qty} ${GOOD_INFO[k.good].name}</b> to <b>${DISTRICT_INFO[k.to].name}</b> by Day ${k.byDay}: <b>${k.reward}p</b> and 5 Maryada.`;
+    const box = (title: string, body: string) => `<div class="ht-box"><b>${title}</b>${body}</div>`;
+    const boxes = [
+      featureUnlocked(state, 'cart') && box('Carts', next
+        ? `<div class="ht-sub">Carries ${next.cap} loads, +${next.workBonus}p hauling pay, ${next.gems} gems, ${next.horses} horse${next.horses > 1 ? 's' : ''}. Upkeep ${next.upkeep}p a day.</div>
+           <button class="ht-btn ht-btn-primary" data-act="upgrade-cart" ${state.cash < next.price ? 'disabled' : ''}>Buy ${next.id === 'handcart' ? 'a handcart' : 'an ox-cart'} · −${next.price}p</button>`
+        : '<div class="ht-sub">No one has a grander cart than yours.</div>'),
+      featureUnlocked(state, 'endow') && box('Gifts', `<div class="ht-sub">A lamp, a tank, a shelter. Each gift costs double the last.</div>
+           <button class="ht-btn ht-btn-primary" data-act="endow" ${state.cash < eCost ? 'disabled' : ''}>Give · −${eCost}p · +6 Maryada</button>`),
+      featureUnlocked(state, 'contracts') && box('Contracts', state.contract
+        ? `<div class="ht-sub">${deal(state.contract)}</div>
+           ${state.contract.to === state.at && state.inv[state.contract.good] >= state.contract.qty ? '<button class="ht-btn ht-btn-good" data-act="deliver-contract">Deliver</button>' : ''}`
+        : state.board
+          ? `<div class="ht-sub">${deal(state.board)}</div><button class="ht-btn ht-btn-primary" data-act="accept-contract">Take it</button>`
+          : '<div class="ht-sub">Nothing posted today.</div>'),
+      featureUnlocked(state, 'credit') && box('Hundi loan', state.loan
+        ? `<div class="ht-sub">You owe <b>${state.loan.owed}p</b> by <b>Day ${state.loan.dueDay}</b>.</div>
+           <button class="ht-btn ht-btn-good" data-act="repay" ${state.cash < state.loan.owed ? 'disabled' : ''}>Repay ${state.loan.owed}p</button>`
+        : `<div class="ht-sub">Grows 3% a night. Due in ${C.loanTerm} days.</div>
+           <div class="ht-row">${[0.5, 1].map((k) => Math.floor(limit * k)).map((n) => `<button class="ht-btn" data-act="borrow" data-amt="${n}" ${n < 20 ? 'disabled' : ''}>Borrow ${n}p</button>`).join('')}</div>`),
+    ].filter(Boolean).join('');
 
     return `
       <div class="ht-backdrop" data-act="close-backdrop">
         <div class="ht-panel ht-modal">
           <div class="ht-modal-head">
             <div>
-              <div class="ht-modal-title">Ayyavole Guild Hall &amp; Hundi House</div>
-              <div class="ht-sub">Cash: <b>${state.cash}p</b> · Maryada: <b>${state.maryada}</b> · Defaults: ${state.defaults}/2</div>
+              <div class="ht-modal-title">Guild Hall</div>
+              ${boxes ? `<div class="ht-sub">Coin <b>${state.cash}p</b> · Maryada <b>${state.maryada}</b></div>` : ''}
             </div>
             <button class="ht-btn" data-act="close">Close [Esc]</button>
           </div>
-          <div class="ht-grid-2">
-            <div class="ht-box">
-              <b>Hundi Credit (3%/day, 5-day term)</b>
-              ${
-                !unlocked
-                  ? `<div class="ht-sub" style="color:var(--vermilion);font-weight:700;">LOCKED — Learn local trade &amp; wages first!</div>
-                     <div class="ht-sub">Earn a profit across local bazaars and reach Stage 2 to unlock Hundi borrowing safely.</div>`
-                  : state.loan
-                    ? `<div class="ht-sub">Active Hundi: <b>${state.loan.owed}p</b> owed (principal ${state.loan.principal}p), due <b>Day ${state.loan.dueDay}</b>. Interest paid earns trust: +1 Maryada per ${C.trustPer}p, up to +6.</div>
-                       <button class="ht-btn ht-btn-good" data-act="repay" ${state.cash < state.loan.owed ? 'disabled' : ''}>Repay ${state.loan.owed}p</button>`
-                    : `<div class="ht-sub">Credit limit based on Net Worth &amp; Maryada: <b>${limit}p</b>.</div>
-                       <div class="ht-row">
-                         <button class="ht-btn" data-act="borrow" data-amt="${Math.floor(limit * 0.5)}" ${limit < 40 ? 'disabled' : ''}>Borrow 50% (${Math.floor(limit * 0.5)}p)</button>
-                         <button class="ht-btn ht-btn-primary" data-act="borrow" data-amt="${limit}" ${limit < 20 ? 'disabled' : ''}>Borrow Max (${limit}p)</button>
-                       </div>`
-              }
-            </div>
-            <div class="ht-box">
-              <b>Transport & Carts</b>
-              <div class="ht-sub">Current: <b>${curCart.id.toUpperCase()}</b> (Load ${curCart.cap}, Gems ${curCart.gems}, Horses ${curCart.horses}, Upkeep ${curCart.upkeep}p/day).</div>
-              ${
-                nextCart
-                  ? `<div class="ht-sub">Next: <b>${nextCart.id.toUpperCase()}</b> — Load ${nextCart.cap}, Gems ${nextCart.gems}, Horses ${nextCart.horses} (${nextCart.price}p).</div>
-                     <button class="ht-btn ht-btn-primary" data-act="upgrade-cart" ${state.cash < nextCart.price ? 'disabled' : ''}>Buy ${nextCart.id.toUpperCase()} (${nextCart.price}p)</button>`
-                  : `<div class="ht-sub">You already command Pampapura’s grandest Ox-Cart!</div>`
-              }
-            </div>
-            <div class="ht-box">
-              <b>Guild Contract Board</b>
-              ${
-                state.contract
-                  ? `<div class="ht-sub">Active: Deliver <b>${state.contract.qty} ${GOOD_INFO[state.contract.good].name}</b> to <b>${DISTRICT_INFO[state.contract.to].name}</b> by Day ${state.contract.byDay} for <b>${state.contract.reward}p + 5 Maryada</b>.</div>
-                     ${
-                       state.contract.to === state.at && state.inv[state.contract.good] >= state.contract.qty
-                         ? `<button class="ht-btn ht-btn-good" data-act="deliver-contract">Deliver Now</button>`
-                         : `<div class="ht-sub">Bring cargo to ${DISTRICT_INFO[state.contract.to].name} to deliver.</div>`
-                     }`
-                  : state.board
-                    ? `<div class="ht-sub">Offer: Deliver <b>${state.board.qty} ${GOOD_INFO[state.board.good].name}</b> to <b>${DISTRICT_INFO[state.board.to].name}</b> by Day ${state.board.byDay} for <b>${state.board.reward}p + 5 Maryada</b>.</div>
-                       <button class="ht-btn ht-btn-primary" data-act="accept-contract">Accept Contract</button>`
-                    : `<div class="ht-sub">No new contracts posted today.</div>`
-              }
-            </div>
-            <div class="ht-box">
-              <b>Civic Endowment (Seva & Maryada)</b>
-              <div class="ht-sub">Fund a granite water tank, temple lamp, or pillared shelter. Earns <b>+6 Maryada</b> (cost doubles each gift).</div>
-              <button class="ht-btn ht-btn-primary" data-act="endow" ${state.cash < eCost ? 'disabled' : ''}>Endow Tank / Temple (${eCost}p)</button>
-            </div>
-          </div>
+          ${boxes ? `<div class="ht-grid-2">${boxes}</div>` : '<div>“Come back when you have a few good sales behind you.”</div>'}
         </div>
       </div>
     `;
@@ -744,16 +677,16 @@ export class GameUI {
   private renderNpc(state: SimState, npcId: string): string {
     const profile = NPC_PROFILES[npcId] ?? NPC_PROFILES.gauramma_settiti!;
     const curEra = era(state.day);
-    const greeting = profile.greetings[curEra] ?? profile.greetings[1]!;
+    const greeting = profile.greetings[curEra - 1]!;
     const canSeat = profile.services.includes('seat') && seatOpen(state);
     const canVoyage = profile.services.includes('voyage') && voyageOpen(state);
 
     let endingHint = '';
-    if (profile.services.includes('seat') && !canSeat && state.day <= C.courtDay) {
-      endingHint = `<div class="ht-sub"><b>Council of Eight (Day 20 at Pan Supari):</b> Worth ${netWorth(state)}/${C.seatWorth}p · Maryada ${state.maryada}/${C.seatMaryada} · Debt ${state.loan ? 'Owed' : 'Clear'} · Heat ${state.heat}/0</div>`;
+    if (profile.services.includes('seat') && !canSeat && state.day >= C.eraII && state.day <= C.courtDay) {
+      endingHint = `<div class="ht-sub"><b>Day 20, Pan Supari:</b> Worth ${netWorth(state)}/${C.seatWorth}p · Maryada ${state.maryada}/${C.seatMaryada} · Debt ${state.loan ? 'owed' : 'none'} · Heat ${state.heat}</div>`;
     }
-    if (profile.services.includes('voyage') && !canVoyage && state.day <= C.voyageTo) {
-      endingHint = `<div class="ht-sub"><b>Voyage to Italy (Days 21–25 at Vitthala):</b> Worth ${netWorth(state)}/${C.voyageWorth}p · Maryada ${state.maryada}/${C.voyageMaryada} · Debt ${state.loan ? 'Owed' : 'Clear'}</div>`;
+    if (profile.services.includes('voyage') && !canVoyage && state.day > C.courtDay && state.day <= C.voyageTo) {
+      endingHint = `<div class="ht-sub"><b>Days 21–25, Vitthala:</b> Worth ${netWorth(state)}/${C.voyageWorth}p · Maryada ${state.maryada}/${C.voyageMaryada} · Debt ${state.loan ? 'owed' : 'none'}</div>`;
     }
 
     return `
@@ -762,20 +695,18 @@ export class GameUI {
           <div class="ht-modal-head">
             <div>
               <div class="ht-modal-title">${esc(profile.name)}</div>
-              <div class="ht-sub">${esc(profile.title)} · ${esc(profile.culture)}</div>
+              <div class="ht-sub">${esc(profile.title)}</div>
             </div>
             <button class="ht-btn" data-act="close">Close [Esc]</button>
           </div>
           <div>${esc(greeting)}</div>
-          <div class="ht-quote">“${esc(profile.quote)}”</div>
-          <div class="ht-sub"><b>Market Tip:</b> ${esc(profile.hint)}</div>
+          <div class="ht-quote">${esc(state.stage < 2 ? `“${profile.quote}”` : profile.hint)}</div>
           ${endingHint}
           <div class="ht-row" style="justify-content:flex-end;">
-            ${profile.services.includes('trade') ? `<button class="ht-btn ht-btn-primary" data-act="open-trade">Trade Here</button>` : ''}
-            ${profile.services.includes('guild') || profile.services.includes('hundi') ? `<button class="ht-btn" data-act="open-guild">Guild & Hundi</button>` : ''}
-            ${canSeat ? `<button class="ht-btn ht-btn-good" data-act="accept-seat">★ Accept the Eighth Seat (Ending 4)</button>` : ''}
-            ${canVoyage ? `<button class="ht-btn ht-btn-good" data-act="accept-voyage">⛵ Sail to Italy with Messer Lorenzo (Ending 3)</button>` : ''}
-            <button class="ht-btn" data-act="close">Farewell</button>
+            ${profile.services.includes('trade') ? `<button class="ht-btn ht-btn-primary" data-act="open-trade">Trade</button>` : ''}
+            ${(profile.services.includes('guild') && this.guildOpen(state)) || (profile.services.includes('hundi') && featureUnlocked(state, 'credit')) ? `<button class="ht-btn" data-act="open-guild">Guild Hall</button>` : ''}
+            ${canSeat ? `<button class="ht-btn ht-btn-good" data-act="accept-seat">★ Accept the eighth seat</button>` : ''}
+            ${canVoyage ? `<button class="ht-btn ht-btn-good" data-act="accept-voyage">⛵ Sail to Italy</button>` : ''}
           </div>
         </div>
       </div>
@@ -792,24 +723,16 @@ export class GameUI {
       <div class="ht-backdrop">
         <div class="ht-panel ht-modal" style="max-width:480px;">
           <div class="ht-modal-head">
-            <div class="ht-modal-title">${esc(gateName)} — Sunka Customs</div>
-            <button class="ht-btn" data-act="gate-cancel">Turn Back</button>
+            <div class="ht-modal-title">${esc(gateName)}</div>
           </div>
-          <div>Guards halt your passage toward <b>${esc(destName)}</b> inside the zigzag granite walls.</div>
-          <div class="ht-box">
-            <div><b>Legal Sunka Toll:</b> ${toll} panam (4p base + 4.5% cargo, discounted up to 40% by your ${state.maryada} Maryada).</div>
-            <div class="ht-sub">Costs 1 watch. Cash on hand: <b>${state.cash}p</b>.</div>
-          </div>
-          <div class="ht-box" style="background:#f6ded8;">
-            <div><b>Illegal Night Road:</b> 0 panam — but <b>${catchPct}% capture risk</b> (current Heat: ${state.heat}).</div>
-            <div class="ht-sub">If caught: all cargo seized, -20 Maryada, fine of 50% cargo value (min 60p). Cannot pay = <b>Banishment (Ending 1)</b>!</div>
-          </div>
+          <div>The guards want <b>${toll}p</b> to let you through to <b>${esc(destName)}</b>. You have <b>${state.cash}p</b>.</div>
+          <div class="ht-sub">The night road is free, but <b>${catchPct}% of the time</b> you are caught: cargo gone, −20 Maryada, and a fine. If you cannot pay it, you are banished.</div>
           <div class="ht-row" style="justify-content:space-between;">
-            <button class="ht-btn" data-act="inspect-gateway">Gateway Engineering</button>
+            <button class="ht-btn" data-act="inspect-gateway">About the gate</button>
             <div class="ht-row">
               <button class="ht-btn" data-act="gate-cancel">Turn Back</button>
-              <button class="ht-btn ht-btn-danger" data-act="gate-night">Risk Night Road (${catchPct}%)</button>
-              <button class="ht-btn ht-btn-primary" data-act="gate-pay" ${state.cash < toll ? 'disabled' : ''}>Pay ${toll}p Toll</button>
+              <button class="ht-btn ht-btn-danger" data-act="gate-night">Night road (${catchPct}% caught)</button>
+              <button class="ht-btn ht-btn-primary" data-act="gate-pay" ${state.cash < toll ? 'disabled' : ''}>Pay ${toll}p</button>
             </div>
           </div>
         </div>
@@ -818,66 +741,18 @@ export class GameUI {
   }
 
   private renderMap(state: SimState): string {
-    const diorama = this.panel.kind === 'map' && Boolean(this.panel.diorama);
-
-    // Simple visual ring schematic positions inside a clean 520x280 SVG
-    const nodes: { id: DistrictId; x: number; y: number; short: string; tag: string }[] = [
-      { id: 'hampi_bazaar',    x: 95,  y: 72,  short: 'Hampi Bazaar',    tag: 'Cheap Pepper' },
-      { id: 'soolai_bazaar',   x: 260, y: 66,  short: 'Soolai Bazaar',   tag: 'Cheap Gems' },
-      { id: 'vitthala_bazaar', x: 425, y: 72,  short: 'Vitthala (Intl)', tag: 'Imports & Exports' },
-      { id: 'krishna_bazaar',  x: 95,  y: 192, short: 'Krishna Bazaar',  tag: 'Betel & Cloth' },
-      { id: 'pan_supari',      x: 260, y: 215, short: 'Royal Centre',    tag: 'High Demand' },
-      { id: 'moorish_quarter', x: 425, y: 192, short: 'Moorish Quarter', tag: 'Local Cavalry' },
-    ];
-
-    const simpleSvg = `
-      <svg viewBox="0 0 520 265" style="width:100%;max-height:245px;background:#e6cfa0;border:2px solid var(--border);display:block;">
-        <!-- Tungabhadra River along North edge -->
-        <path d="M0,22 Q130,8 260,20 T520,16 L520,0 L0,0 Z" fill="#2d7f9d" />
-        <text x="260" y="14" text-anchor="middle" font-size="10" font-weight="700" fill="#fff4dc">TUNGABHADRA RIVER (NORTH)</text>
-        <!-- Matanga Hill center -->
-        <ellipse cx="260" cy="140" rx="56" ry="32" fill="#a35d3a" stroke="#3a2419" stroke-width="2" />
-        <text x="260" y="143" text-anchor="middle" font-size="10" font-weight="800" fill="#fff4dc">MATANGA HILL</text>
-        <!-- Ring Roads -->
-        <line x1="95" y1="72" x2="260" y2="66" stroke="#7a5236" stroke-width="4" />
-        <line x1="95" y1="72" x2="95" y2="192" stroke="#7a5236" stroke-width="4" />
-        <line x1="95" y1="192" x2="260" y2="215" stroke="#7a5236" stroke-width="4" />
-        <line x1="260" y1="215" x2="425" y2="192" stroke="#7a5236" stroke-width="4" />
-        <!-- Sunka Toll Roads into Vitthala -->
-        <line x1="260" y1="66" x2="425" y2="72" stroke="#c93b26" stroke-width="5" stroke-dasharray="7 4" />
-        <line x1="425" y1="192" x2="425" y2="72" stroke="#c93b26" stroke-width="5" stroke-dasharray="7 4" />
-        <rect x="318" y="54" width="52" height="16" fill="#c93b26" stroke="#241711" />
-        <text x="344" y="65" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">TOLL GATE</text>
-        <rect x="394" y="124" width="62" height="16" fill="#c93b26" stroke="#241711" />
-        <text x="425" y="135" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">TOLL GATE</text>
-        <!-- District Nodes -->
-        ${nodes.map((n) => {
-          const here = state.at === n.id;
-          const locked = (state.stage === 0 && n.id !== 'hampi_bazaar') || (state.stage < 2 && n.id === 'vitthala_bazaar');
-          const fill = here ? '#f5c542' : locked ? '#cfc2a9' : n.id === 'vitthala_bazaar' ? '#dce7f7' : '#f7ecd2';
-          const stroke = here ? '#c93b26' : '#3a2419';
-          return `
-            <g>
-              <rect x="${n.x - 66}" y="${n.y - 24}" width="132" height="48" fill="${fill}" stroke="${stroke}" stroke-width="${here ? 3.5 : 2}" />
-              <text x="${n.x}" y="${n.y - 5}" text-anchor="middle" font-size="11" font-weight="800" fill="#241711">${here ? '★ ' : locked ? '🔒 ' : ''}${n.short}</text>
-              <text x="${n.x}" y="${n.y + 12}" text-anchor="middle" font-size="9" fill="#593f30">${here ? 'YOU ARE HERE' : locked ? 'Locked (Learn First)' : n.tag}</text>
-            </g>
-          `;
-        }).join('')}
-      </svg>
-    `;
-
+    const goal = nextGoal(state);
     const buttons = RING.map((d) => {
       const info = DISTRICT_INFO[d];
       const here = d === state.at;
       const distSteps = ringDistance(state.at, d);
       const gated = distSteps === 1 && isGated(state.at, d);
-      const locked = (state.stage === 0 && d !== 'hampi_bazaar') || (state.stage < 2 && d === 'vitthala_bazaar');
+      const locked = districtBlock(state, d);
       const mem = this.memory[d];
 
       let btn = `<span class="ht-badge ht-badge-good">Here</span>`;
       if (!here) {
-        if (locked) btn = `<span class="ht-sub">🔒 Locked</span>`;
+        if (locked) btn = `<span class="ht-sub">🔒 Closed</span>`;
         else if (distSteps === 1) {
           btn = `<button class="ht-btn ${gated ? 'ht-btn-danger' : 'ht-btn-primary'}" data-act="fast-travel" data-to="${d}" ${state.watches < 1 ? 'disabled' : ''}>
             ${gated ? 'Pay Toll & Go' : 'Go'} (1w)
@@ -891,7 +766,7 @@ export class GameUI {
       return `
         <div class="ht-panel ht-map-node ${here ? 'current' : ''}">
           <div class="ht-row" style="justify-content:space-between;">
-            <b>${esc(info.name.replace(' (Local)', ''))}</b>
+            <b>${esc(info.name)}</b>
             <span class="ht-sub">${ageText}</span>
           </div>
           <div>${btn}</div>
@@ -899,37 +774,18 @@ export class GameUI {
       `;
     }).join('');
 
-    if (diorama) {
-      return `
-        <div class="ht-map-overlay">
-          <div style="margin-top:86px;display:flex;justify-content:center;pointer-events:none;">
-            <div class="ht-panel" style="padding:6px 12px;pointer-events:auto;">
-              <b>3D ASI Museum Valley Model (North-Up)</b>
-              <button class="ht-btn ht-btn-primary" style="margin-left:8px;" data-act="toggle-map-mode">Simple Map</button>
-              <button class="ht-btn" style="margin-left:6px;" data-act="close">Close [M/Esc]</button>
-            </div>
-          </div>
-          <div class="ht-map-grid">${buttons}</div>
-        </div>
-      `;
-    }
-
     return `
-      <div class="ht-backdrop" data-act="close-backdrop">
-        <div class="ht-panel ht-modal">
-          <div class="ht-modal-head">
+      <div class="ht-map-overlay">
+        <div style="margin-top:86px;display:flex;justify-content:center;pointer-events:none;">
+          <div class="ht-panel" style="padding:8px 12px;pointer-events:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:min(680px,94vw);">
             <div>
-              <div class="ht-modal-title">Simple Map of Pampapura</div>
-              <div class="ht-sub">Local Bazaars connect freely · Red dashed Toll Gates seal Vitthala International Bazaar.</div>
+              <b>Pampapura</b>
+              <div class="ht-sub">${goal ? `🔒 Next: <b>${LOCK_NAME[goal.lock]}</b> · ${progressText(goal)} · or Day ${goal.byDay}` : 'All quarters open. Toll gates guard Vitthala.'}</div>
             </div>
-            <div class="ht-row">
-              <button class="ht-btn" data-act="toggle-map-mode">3D Museum Table</button>
-              <button class="ht-btn ht-btn-primary" data-act="close">Close [M/Esc]</button>
-            </div>
+            <button class="ht-btn ht-btn-primary" data-act="close">Close [M/Esc]</button>
           </div>
-          ${simpleSvg}
-          <div class="ht-map-grid" style="margin:0;max-width:none;">${buttons}</div>
         </div>
+        <div class="ht-map-grid">${buttons}</div>
       </div>
     `;
   }
@@ -941,9 +797,9 @@ export class GameUI {
     const curEra = era(state.day);
     const path =
       state.day < C.eraII ? ''
-      : state.day <= C.courtDay ? '<b>Day 20 · Council of Eight (Pan Supari):</b> 4,000p worth, 50 Maryada, no debt, no Heat.'
-      : state.day <= C.voyageTo ? '<b>Days 21–25 · Voyage to Italy (Vitthala):</b> 1,500p worth, 30 Maryada, no debt.'
-      : '<b>Day 28 · Talikota:</b> the war reaches the city. Put your books in order.';
+      : state.day <= C.courtDay ? `<b>Day 20, Pan Supari:</b> the court seats its Council of Eight. Bring ${C.seatWorth}p worth, ${C.seatMaryada} Maryada, no debt, no Heat.`
+      : state.day <= C.voyageTo ? `<b>Days 21–25, Vitthala:</b> a ship leaves for Italy. Bring ${C.voyageWorth}p worth, ${C.voyageMaryada} Maryada, no debt.`
+      : '<b>Day 28, Talikota:</b> the war reaches the city.';
     const spoiledItems = summary
       ? Object.entries(summary.spoiled)
           .filter(([, n]) => (n ?? 0) > 0)
@@ -955,31 +811,17 @@ export class GameUI {
             .map((p) => {
               const sign = p.net >= 0 ? '+' : '';
               const color = p.net >= 0 ? '#1d6f42' : 'var(--vermilion)';
-              return `<div>${esc(WORKER[p.worker].name)}: rev ${p.revenue}p − wage ${p.wage}p = <b style="color:${color};">${sign}${p.net}p</b></div>`;
+              return `<div>${esc(WORKER[p.worker].name)}: <b style="color:${color};">${sign}${p.net}p</b></div>`;
             })
             .join('')
         : '';
-
-    const insightsHtml =
-      state.insights.length === 0
-        ? '<div class="ht-sub">Trade, borrow, and navigate tolls to unlock Free-Market Capitalism Ledger Insights!</div>'
-        : state.insights
-            .map((id) => {
-              const info = INSIGHT_TEXT[id];
-              return `<div class="ht-box">
-                <b>★ ${esc(info.title)}</b>
-                <div>${esc(info.lesson)}</div>
-                <div class="ht-sub">${esc(info.modern)}</div>
-              </div>`;
-            })
-            .join('');
 
     return `
       <div class="ht-backdrop" data-act="close-backdrop">
         <div class="ht-panel ht-modal">
           <div class="ht-modal-head">
             <div>
-              <div class="ht-modal-title">Merchant’s Ledger — Day ${state.day} of ${C.days}</div>
+              <div class="ht-modal-title">Ledger · Day ${state.day} of ${C.days}</div>
               <div class="ht-sub">${esc(ERA_INFO[curEra]!.name)} (${esc(ERA_INFO[curEra]!.years)})</div>
             </div>
             <button class="ht-btn ht-btn-primary" data-act="close">Continue [Esc]</button>
@@ -987,41 +829,50 @@ export class GameUI {
           ${
             summary
               ? `<div class="ht-box" style="background:#fff6dc;">
-                  <b>Overnight Settlement (End of Day ${summary.day})</b>
+                  <b>Last night</b>
                   ${payrollHtml}
-                  ${summary.walkout ? '<div style="color:var(--vermilion);"><b>Your workers walked out!</b> You could not cover their next wages. −10 Maryada.</div>' : ''}
-                  <div>Living, Cart &amp; Horse Upkeep: <b>-${summary.costs}p</b></div>
-                  ${spoiledItems.length ? `<div style="color:var(--vermilion);">Spoilage / Breakage: <b>${esc(spoiledItems.join(', '))}</b></div>` : '<div class="ht-sub">No cargo lost overnight.</div>'}
-                  ${summary.news ? `<div style="margin-top:4px;"><b>Dawn Crier:</b> ${esc(summary.news)}</div>` : ''}
+                  ${summary.walkout ? '<div style="color:var(--vermilion);"><b>Your workers left unpaid.</b> −10 Maryada.</div>' : ''}
+                  <div>Food and upkeep: <b>−${summary.costs}p</b></div>
+                  ${spoiledItems.length ? `<div style="color:var(--vermilion);">Spoiled: <b>${esc(spoiledItems.join(', '))}</b></div>` : ''}
+                  ${summary.news ? `<div style="margin-top:4px;"><b>Dawn crier:</b> ${esc(summary.news)}</div>` : ''}
                 </div>`
               : ''
           }
           ${
             state.rumour
               ? `<div class="ht-box" style="border-color:var(--indigo);">
-                  <b>Bazaar Rumour for Tomorrow (75% reliable):</b>
+                  <b>Rumour for tomorrow (true 3 times in 4):</b>
                   <div>${esc(EVENT_TEXT[state.rumour.event]?.rumour ?? state.rumour.event)}</div>
                 </div>`
               : ''
           }
           <div class="ht-grid-2">
             <div class="ht-box">
-              <b>Balance Sheet</b>
-              <div>Cash: <b>${state.cash}p</b></div>
-              <div>Net Worth: <b>${netWorth(state)}p</b></div>
-              <div>Daily Carrying Cost: <b>${dailyCost(state)}p/day</b></div>
-              <div>Maryada: <b>${state.maryada}</b> · Heat: <b>${state.heat}</b></div>
-              <div class="ht-sub">Maryada is your honour, the city’s trust in your word. Contracts, endowments and profitable days raise it; defaults, smuggling and unpaid workers lower it. It opens gems (20), warhorses (30), bigger loans and cheaper tolls.</div>
+              <div>Coin <b>${state.cash}p</b> · Worth <b>${netWorth(state)}p</b></div>
+              <div>Each night costs <b>${dailyCost(state)}p</b></div>
+              ${featureUnlocked(state, 'map') ? `<div>Maryada <b>${state.maryada}</b> · Heat <b>${state.heat}</b></div>
+              <div class="ht-sub">Maryada is your honour. Fair dealing and gifts raise it; broken promises lower it.</div>` : ''}
             </div>
-            ${path ? `<div class="ht-box"><b>The Road Ahead</b><div class="ht-sub">${path}</div></div>` : ''}
+            ${path ? `<div class="ht-box"><div class="ht-sub">${path}</div></div>` : ''}
           </div>
-          <div>
-            <b>Capitalism Insights Earned (${state.insights.length}/10)</b>
+          ${featureUnlocked(state, 'hire') ? this.reflections(state) : ''}
+          <div class="ht-row">
+            ${(['music', 'sfx'] as const).map((bus) => `<button class="ht-btn" data-act="audio" data-bus="${bus}">${bus === 'music' ? 'Music' : 'Effects'} ${'▮'.repeat(this.audio.muted ? 0 : this.audio[bus]).padEnd(3, '▯')}</button>`).join('')}
+            <button class="ht-btn" data-act="open-codex">Wonders ${this.discoveredWonders.size}/${WONDER_IDS.length}</button>
+            <button class="ht-btn" data-act="toggle-handheld">Pocket Mode</button>
           </div>
-          ${insightsHtml}
         </div>
       </div>
     `;
+  }
+
+  /** What the trade has taught so far. Closed until the reader opens it; never announced. */
+  private reflections(state: SimState): string {
+    if (!state.insights.length) return '';
+    return `<details class="ht-box"><summary><b>Reflections</b> <span class="ht-sub">${state.insights.length}</span></summary>${state.insights
+      .map((id) => INSIGHT_TEXT[id])
+      .map((t) => `<div><b>${esc(t.title)}.</b> ${esc(t.lesson)} <span class="ht-sub">Today: ${esc(t.modern)}</span></div>`)
+      .join('')}</details>`;
   }
 
   private renderDestitute(state: SimState): string {
@@ -1030,18 +881,16 @@ export class GameUI {
       <div class="ht-backdrop">
         <div class="ht-panel ht-modal" style="max-width:500px;">
           <div class="ht-modal-head">
-            <div class="ht-modal-title" style="color:var(--vermilion);">Destitute in Pampapura</div>
+            <div class="ht-modal-title" style="color:var(--vermilion);">Nothing Left</div>
           </div>
-          <div>Your purse is empty and creditors have stripped your stock. In Vijayanagara there is no bankruptcy court—only a hard choice at dawn.</div>
+          <div>Your purse is empty and your goods are gone.</div>
           <div class="ht-box" style="background:#e5f2e5;">
-            <b>1. Honest Labour — Carry Loads as a Porter</b>
-            <div class="ht-sub">Earn <b>${C.porterWage} panam</b> today. Reach ${C.recoverAt} panam to reopen your trading ledger with your name intact.</div>
-            <div><button class="ht-btn ht-btn-good" data-act="porter">Work as Porter (+${C.porterWage}p)</button></div>
+            <div class="ht-sub">At ${C.recoverAt}p you can trade again, with your name intact.</div>
+            <div><button class="ht-btn ht-btn-good" data-act="porter">Carry loads · +${C.porterWage}p</button></div>
           </div>
           <div class="ht-box" style="background:#f6ded8;">
-            <b>2. Desperation — Smuggle Cargo on the Night Road</b>
-            <div class="ht-sub">Earn <b>${C.nightPay} panam</b> immediately and escape destitution (+2 Heat)—but <b>${catchPct}% chance of capture and permanent Banishment (Ending 1)</b>!</div>
-            <div><button class="ht-btn ht-btn-danger" data-act="night-run">Take the Night Road (${catchPct}% Banishment)</button></div>
+            <div class="ht-sub">Quick coin, but <b>${catchPct}%</b> of the time you are caught and banished for good.</div>
+            <div><button class="ht-btn ht-btn-danger" data-act="night-run">Smuggle by night · +${C.nightPay}p</button></div>
           </div>
         </div>
       </div>
@@ -1067,11 +916,11 @@ export class GameUI {
           <div class="ht-box">
             <div class="ht-sub">${esc(info.historyNote)}</div>
           </div>
+          ${this.reflections(state)}
           <div class="ht-row">
             <span class="ht-badge">Day ${state.day}</span>
             <span class="ht-badge">Net Worth ${worth}p</span>
             <span class="ht-badge">Maryada ${state.maryada}</span>
-            <span class="ht-badge">Insights ${state.insights.length}/10</span>
             <span class="ht-badge">Seed #${this.lastSeed}</span>
           </div>
           ${this.shareFeedback ? `<div class="ht-sub" style="color:var(--verdigris);font-weight:700;">${esc(this.shareFeedback)}</div>` : ''}
@@ -1122,6 +971,9 @@ export class GameUI {
       case 'do-work':
         this.cb.onCommand({ t: 'work' });
         break;
+      case 'deed':
+        this.cb.onCommand({ t: 'deed', id: target.dataset.deed as DeedId });
+        break;
       case 'hire-worker': {
         const w = target.dataset.worker as WorkerId;
         if (w) this.cb.onCommand({ t: 'hire', worker: w });
@@ -1132,9 +984,11 @@ export class GameUI {
         if (w) this.cb.onCommand({ t: 'fire', worker: w });
         break;
       }
-      case 'toggle-map-mode': {
-        const cur = this.panel.kind === 'map' && Boolean(this.panel.diorama);
-        this.setPanel({ kind: 'map', diorama: !cur });
+      case 'pin-music': {
+        const cue = (target.dataset.cue || null) as Cue | null;
+        this.pinnedCue = cue;
+        this.cb.onPinMusic?.(cue);
+        if (this.lastState) this.render(this.lastState, this.lastNearby);
         break;
       }
       case 'open-guild':
@@ -1159,10 +1013,13 @@ export class GameUI {
       case 'end-day':
         this.cb.onCommand({ t: 'endDay' });
         break;
-      case 'toggle-mute':
-        this.muted = this.cb.onToggleMute();
+      case 'audio': {
+        const bus = target.dataset.bus as 'muted' | AudioBus;
+        this.audio = this.cb.onAudio(bus);
         if (this.lastState) this.render(this.lastState, this.lastNearby);
+        this.root.querySelector<HTMLElement>(`[data-act="audio"][data-bus="${bus}"]`)?.focus();
         break;
+      }
       case 'close':
       case 'close-backdrop':
         this.setPanel({ kind: 'none' });

@@ -3,8 +3,9 @@ import type { Group } from 'three';
 export type ModelOwner = 'A' | 'B';
 
 export type MonumentId =
+  | 'vitthala_temple' | 'musical_hall' | 'royal_palace' | 'palace_pavilion'
   | 'gopuram_virupaksha' | 'stone_chariot' | 'lotus_mahal' | 'elephant_stables' | 'mahanavami_dibba'
-  | 'stepped_tank' | 'aqueduct' | 'nine_domed_mosque' | 'moorish_watchtower';
+  | 'hemakuta_hill' | 'stepped_tank' | 'aqueduct' | 'nine_domed_mosque' | 'moorish_watchtower';
 export type LandscapeId =
   | 'boulder_ridge' | 'boulder_cluster' | 'boulder_single'
   | 'tree_palm' | 'tree_banyan' | 'tree_banana' | 'coracle';

@@ -3,12 +3,39 @@ import { buildModel } from '../models/index.ts';
 import { rng } from '../models/kit.ts';
 import type { DistrictId } from '../sim/data.ts';
 
+interface Waypoint {
+  x: number;
+  z: number;
+  /** Connected waypoint indices within the same district graph */
+  next: readonly number[];
+  /** Point of interest (stall, temple, shrine, plaza) where walkers may pause & look */
+  poi?: readonly [number, number];
+}
+
+interface DistrictCrowdGraph {
+  district: DistrictId;
+  count: number;
+  variants: readonly ('pilgrim' | 'shopper' | 'porter' | 'foreigner')[];
+  nodes: readonly Waypoint[];
+}
+
 interface CrowdWalker {
   group: THREE.Group;
-  path: readonly [number, number][];
-  seg: number;
-  t: number;
+  nodes: readonly Waypoint[];
+  from: number;
+  to: number;
+  prev: number;
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  heading: number;
   speed: number;
+  baseSpeed: number;
+  wait: number;
+  lookTarget: number | null;
+  laneX: number;
+  laneZ: number;
   phase: number;
   legL: THREE.Object3D | null;
   legR: THREE.Object3D | null;
@@ -17,58 +44,114 @@ interface CrowdWalker {
   head: THREE.Object3D | null;
 }
 
-interface CrowdLoopSpec {
-  district: DistrictId;
-  count: number;
-  variants: readonly ('pilgrim' | 'shopper' | 'porter' | 'foreigner')[];
-  path: readonly [number, number][];
-}
-
-// Smooth bazaar promenade circuits aligned with the North-Up Hampi Valley avenues
-const CROWD_LOOPS: readonly CrowdLoopSpec[] = [
-  // Hampi Bazaar — grand West <-> East chariot street in front of Virupaksha Gopuram
+/**
+ * Connected branching bazaar & plaza waypoint graphs per district.
+ * Walkers browse stalls, pause at temples, chat when passing, and take varied routes
+ * instead of marching endlessly in rigid rectangles.
+ */
+const DISTRICT_GRAPHS: readonly DistrictCrowdGraph[] = [
+  // Hampi Bazaar — Virupaksha forecourt, bazaar mandapas, spice stall, guild forecourt & Hemakuta stair base
   {
     district: 'hampi_bazaar',
-    count: 14,
+    count: 15,
     variants: ['pilgrim', 'shopper', 'porter'],
-    path: [[-50, -23.6], [-15, -23.6], [-15, -20.4], [-50, -20.4]],
+    nodes: [
+      { x: -50, z: -22, next: [1, 2, 6], poi: [-58, -22] },   // 0: Virupaksha forecourt
+      { x: -42, z: -24, next: [0, 3, 7], poi: [-46, -29] },   // 1: West colonnade north
+      { x: -42, z: -19, next: [0, 4, 6], poi: [-46, -15] },   // 2: West colonnade south
+      { x: -30, z: -24, next: [1, 4, 5, 7], poi: [-26, -29] },// 3: Mid bazaar north
+      { x: -30, z: -19, next: [2, 3, 5, 8], poi: [-26, -15] },// 4: Mid bazaar south
+      { x: -17, z: -22, next: [3, 4, 8], poi: [-18, -15] },   // 5: East spice stall square
+      { x: -43, z: -12, next: [2, 4], poi: [-51, -8.2] },     // 6: Foot of Hemakuta Hill stair
+      { x: -41, z: -31, next: [1, 3], poi: [-46, -37] },      // 7: Guild Hall & Elder terrace
+      { x: -20, z: -18, next: [4, 5], poi: [-18, -15] },      // 8: Spice stall front
+    ],
   },
-  // Krishna Bazaar — irrigated canal market & cloth avenue
+  // Krishna Bazaar & Hiriya Canal Farms — cloth stall, betel stall, canal bank & warehouse yard
   {
     district: 'krishna_bazaar',
     count: 11,
     variants: ['shopper', 'porter', 'pilgrim'],
-    path: [[-38, 2], [-34, 2], [-34, 21], [-38, 21]],
+    nodes: [
+      { x: -36, z: 3,  next: [1, 2, 5] },                     // 0: North road entry
+      { x: -39, z: 12, next: [0, 2, 3, 6], poi: [-44, 12] },  // 1: Textile stall front
+      { x: -33, z: 12, next: [0, 1, 4, 5], poi: [-28, 12] },  // 2: Betel stall front
+      { x: -39, z: 20, next: [1, 4, 6], poi: [-46, 20] },     // 3: South mandapa
+      { x: -33, z: 20, next: [2, 3] },                        // 4: South canal avenue
+      { x: -25, z: 13, next: [0, 2], poi: [-20, 10] },        // 5: Warehouse loading yard
+      { x: -49, z: 14, next: [1, 3], poi: [-54, 14] },        // 6: Hiriya aqueduct bank
+    ],
   },
-  // Pan Supari & Royal Centre — grand promenade between Mahanavami Dibba, Elephant Stables, Lotus Mahal & Domed Gate
+  // Pan Supari & Royal Centre — Palace forecourt, Mahanavami plaza, Elephant Stables, Lotus Mahal, Stepped Tank
   {
     district: 'pan_supari',
-    count: 14,
+    count: 15,
     variants: ['shopper', 'pilgrim', 'porter'],
-    path: [[-42, 40.4], [14, 40.4], [14, 43.6], [-42, 43.6]],
+    nodes: [
+      { x: -44, z: 42, next: [1, 2, 7], poi: [-54, 33.5] },   // 0: Mahanavami Dibba plaza
+      { x: -34, z: 42, next: [0, 2, 3, 8] },                  // 1: West Royal Avenue
+      { x: -46, z: 46, next: [0, 1, 7], poi: [-50.5, 55] },   // 2: Royal Palace grand stairs
+      { x: -20, z: 42, next: [1, 4, 5, 8], poi: [-24, 54] },  // 3: Stepped Tank crossroads
+      { x: -6,  z: 40, next: [3, 5, 6], poi: [-6, 33] },      // 4: Elephant Stables parade ground
+      { x: -4,  z: 45, next: [3, 4, 6], poi: [-2, 49] },      // 5: Pan Supari betel row
+      { x: 12,  z: 42, next: [4, 5], poi: [12, 34] },         // 6: Lotus Mahal & Royal Arch
+      { x: -58, z: 46, next: [0, 2], poi: [-64.5, 55] },      // 7: Royal Water Pavilion walk
+      { x: -29, z: 47, next: [1, 3], poi: [-35, 54] },        // 8: Aqueduct terrace
+    ],
   },
-  // Moorish / Islamic Quarter — Hormuz brokers, Malacca factors & porcelain porters
+  // Moorish / Islamic Quarter + Foreign Caravan Entry/Exit Highway (East Pass z = 42 -> Bhima's Gate)
   {
     district: 'moorish_quarter',
-    count: 11,
+    count: 17,
     variants: ['foreigner', 'porter', 'shopper'],
-    path: [[34, 40.5], [47, 40.5], [47, 16], [42.5, 16], [42.5, 43.5], [34, 43.5]],
+    nodes: [
+      { x: 82, z: 42, next: [1] },                            // 0: Outer East Caravan Pass (arrival/departure)
+      { x: 66, z: 42, next: [0, 2, 3, 7] },                   // 1: Milepost banners outside Islamic Quarter
+      { x: 54, z: 41, next: [1, 3, 4, 7], poi: [56, 32] },    // 2: Nine-Domed Mosque avenue
+      { x: 44, z: 42, next: [1, 2, 4, 5] },                   // 3: Caravan crossroads
+      { x: 44, z: 31, next: [2, 3, 5, 6], poi: [37, 35] },    // 4: Moorish textile market
+      { x: 34, z: 41, next: [3, 4], poi: [37, 35] },          // 5: Royal Enclosure eastern approach
+      { x: 44, z: 14, next: [4], poi: [44, 6] },              // 6: Staging plaza south of Bhima's Toll Gate
+      { x: 55, z: 45, next: [1, 2], poi: [60, 47.5] },        // 7: Watchtower caravan rest
+    ],
   },
-  // Vitthala Bazaar — Portuguese factors, Arabian horse grooms & Tungabhadra ferry crowds
+  // Vitthala International Exchange — Vitthala Temple, Stone Chariot, Musical Pillars Hall, Horse & Porcelain Stalls
   {
     district: 'vitthala_bazaar',
     count: 14,
     variants: ['foreigner', 'porter', 'shopper', 'pilgrim'],
-    path: [[34, -23.6], [62, -23.6], [62, -20.4], [34, -20.4]],
+    nodes: [
+      { x: 35, z: -22, next: [1, 2, 5], poi: [35, -37] },     // 0: Talarigatta inner square
+      { x: 44, z: -22, next: [0, 2, 3, 4, 6] },               // 1: Vitthala central bazaar
+      { x: 42, z: -29, next: [0, 1, 3, 7], poi: [44, -34] },  // 2: Stone Chariot forecourt
+      { x: 52, z: -22, next: [1, 2, 4, 6, 7], poi: [58, -29] },// 3: Horse corral & eastern bazaar
+      { x: 46, z: -18, next: [1, 3, 5], poi: [48, -15] },     // 4: Ming porcelain stall
+      { x: 43, z: -11, next: [0, 4], poi: [44, 6] },          // 5: Bhima's Gate northern approach
+      { x: 56, z: -33, next: [1, 3, 7], poi: [56, -38] },     // 6: Musical Pillars Hall steps
+      { x: 49, z: -35, next: [2, 3, 6], poi: [49, -39] },     // 7: River ferry promenade
+    ],
   },
-  // Soolai Bazaar — salon visitors & Vajrakarur gem row beneath Matanga Hill
+  // Soolai Bazaar — Gem row, pillared mandapas & Matanga hillside
   {
     district: 'soolai_bazaar',
     count: 12,
     variants: ['shopper', 'pilgrim', 'foreigner'],
-    path: [[-5, -23.6], [16, -23.6], [16, -20.4], [-5, -20.4]],
+    nodes: [
+      { x: -4, z: -22, next: [1, 2, 4] },                     // 0: West Soolai entry
+      { x: 4,  z: -24, next: [0, 2, 3], poi: [0, -29] },      // 1: North colonnade
+      { x: 4,  z: -19, next: [0, 1, 3, 4], poi: [0, -15] },   // 2: Gem stall front
+      { x: 14, z: -22, next: [1, 2, 5], poi: [10, -29] },     // 3: East bazaar & musician court
+      { x: -2, z: -18, next: [0, 2], poi: [0, -15] },         // 4: Assayer corner
+      { x: 15, z: -19, next: [3, 2], poi: [10, -15] },        // 5: Talarigatta western approach
+    ],
   },
 ];
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
 
 export interface CrowdRig {
   group: THREE.Group;
@@ -81,31 +164,56 @@ export function buildCrowds(): CrowdRig {
   const rand = rng(1520);
   const walkers: CrowdWalker[] = [];
 
+  const pickNextNode = (nodes: readonly Waypoint[], cur: number, prev: number): number => {
+    const opts = nodes[cur]!.next;
+    if (opts.length <= 1) return opts[0] ?? cur;
+    // Prefer branching forward/sideways rather than immediately bouncing back (82% forward, 18% turn back)
+    const forward = opts.filter((n) => n !== prev);
+    const pool = forward.length > 0 && rand() < 0.82 ? forward : opts;
+    return pool[Math.floor(rand() * pool.length)]!;
+  };
+
   let walkerSeed = 100;
-  for (const spec of CROWD_LOOPS) {
+  for (const spec of DISTRICT_GRAPHS) {
     for (let i = 0; i < spec.count; i++) {
       const variant = spec.variants[i % spec.variants.length]!;
       const model = buildModel('npc_crowd', { seed: walkerSeed++, variant });
-      const scale = 0.88 + rand() * 0.16;
-      model.scale.setScalar(scale);
+      model.scale.setScalar(0.88 + rand() * 0.16);
 
-      const seg = Math.floor(rand() * spec.path.length);
+      const from = Math.floor(rand() * spec.nodes.length);
+      const to = pickNextNode(spec.nodes, from, -1);
       const t = rand();
-      const speed = (1.75 + rand() * 1.25) * (variant === 'porter' ? 0.82 : 1.0);
-      const phase = rand() * Math.PI * 2;
+      const laneX = (rand() - 0.5) * 2.2;
+      const laneZ = (rand() - 0.5) * 2.2;
+      const n0 = spec.nodes[from]!;
+      const n1 = spec.nodes[to]!;
+      const x = n0.x + (n1.x - n0.x) * t + laneX * 0.5;
+      const z = n0.z + (n1.z - n0.z) * t + laneZ * 0.5;
+      const tx = n1.x + laneX;
+      const tz = n1.z + laneZ;
+      const baseSpeed = (1.55 + rand() * 1.35) * (variant === 'porter' ? 0.8 : variant === 'foreigner' ? 1.05 : 1.0);
 
-      const p0 = spec.path[seg]!;
-      const p1 = spec.path[(seg + 1) % spec.path.length]!;
-      model.position.set(p0[0] + (p1[0] - p0[0]) * t, 0, p0[1] + (p1[1] - p0[1]) * t);
+      model.position.set(x, 0, z);
       group.add(model);
 
       walkers.push({
         group: model,
-        path: spec.path,
-        seg,
-        t,
-        speed,
-        phase,
+        nodes: spec.nodes,
+        from,
+        to,
+        prev: from,
+        x,
+        z,
+        tx,
+        tz,
+        heading: Math.atan2(tx - x, tz - z),
+        speed: baseSpeed,
+        baseSpeed,
+        wait: rand() < 0.25 ? 0.6 + rand() * 2.4 : 0,
+        lookTarget: null,
+        laneX,
+        laneZ,
+        phase: rand() * Math.PI * 2,
         legL: model.getObjectByName('legL') ?? null,
         legR: model.getObjectByName('legR') ?? null,
         armL: model.getObjectByName('armL') ?? null,
@@ -125,26 +233,87 @@ export function buildCrowds(): CrowdRig {
         w.group.visible = visible;
         if (!visible) continue;
 
-        const p0 = w.path[w.seg]!;
-        const p1 = w.path[(w.seg + 1) % w.path.length]!;
-        const dx = p1[0] - p0[0];
-        const dz = p1[1] - p0[1];
-        const dist = Math.hypot(dx, dz) || 1;
-
-        w.t += (w.speed * dt) / dist;
-        if (w.t >= 1) {
-          w.t -= 1;
-          w.seg = (w.seg + 1) % w.path.length;
+        if (w.wait > 0) {
+          w.wait -= dt;
+          if (w.lookTarget !== null) {
+            w.heading = lerpAngle(w.heading, w.lookTarget, Math.min(1, dt * 4.5));
+          }
+          // Gentle idle posture: settle limbs, curious head glance / subtle chat gesture
+          const relax = Math.min(1, dt * 8);
+          if (w.legL) w.legL.rotation.x *= 1 - relax;
+          if (w.legR) w.legR.rotation.x *= 1 - relax;
+          w.phase += dt * 2.2;
+          if (w.armL) w.armL.rotation.x = Math.sin(w.phase) * 0.14;
+          if (w.armR) w.armR.rotation.x = Math.cos(w.phase * 0.85) * 0.12;
+          if (w.head) w.head.rotation.y = Math.sin(w.phase * 0.6) * 0.28;
+          w.group.position.y *= 1 - relax;
+          w.group.rotation.y = w.heading;
+          continue;
         }
 
-        const q0 = w.path[w.seg]!;
-        const q1 = w.path[(w.seg + 1) % w.path.length]!;
-        const qdx = q1[0] - q0[0];
-        const qdz = q1[1] - q0[1];
+        const dx = w.tx - w.x;
+        const dz = w.tz - w.z;
+        const dist = Math.hypot(dx, dz);
 
-        w.group.position.x = q0[0] + qdx * w.t;
-        w.group.position.z = q0[1] + qdz * w.t;
-        w.group.rotation.y = Math.atan2(qdx, qdz);
+        if (dist < 0.45) {
+          const arrived = w.nodes[w.to]!;
+          const next = pickNextNode(w.nodes, w.to, w.from);
+          w.prev = w.from;
+          w.from = w.to;
+          w.to = next;
+          // Fresh organic lane offset & pace variation each leg
+          w.laneX = (rand() - 0.5) * 2.4;
+          w.laneZ = (rand() - 0.5) * 2.4;
+          w.tx = w.nodes[next]!.x + w.laneX;
+          w.tz = w.nodes[next]!.z + w.laneZ;
+          w.speed = w.baseSpeed * (0.85 + rand() * 0.3);
+
+          // Pause to browse stalls, admire monuments, or chat with a nearby idle shopper
+          const poiChance = arrived.poi ? 0.52 : 0.16;
+          if (rand() < poiChance) {
+            w.wait = 1.4 + rand() * 3.4;
+            // Check if another nearby walker is standing still to face & chat
+            let chatAngle: number | null = null;
+            for (let j = Math.max(0, i - 14); j < Math.min(activeCount, i + 14); j++) {
+              if (j === i) continue;
+              const o = walkers[j]!;
+              if (o.wait > 0.5 && Math.hypot(o.x - w.x, o.z - w.z) < 2.4) {
+                chatAngle = Math.atan2(o.x - w.x, o.z - w.z);
+                o.lookTarget = Math.atan2(w.x - o.x, w.z - o.z);
+                break;
+              }
+            }
+            w.lookTarget = chatAngle ?? (arrived.poi ? Math.atan2(arrived.poi[0] - w.x, arrived.poi[1] - w.z) : null);
+            continue;
+          }
+          w.lookTarget = null;
+        }
+
+        // Mild personal-space steering so passersby step naturally around each other
+        let steerX = dx / (dist || 1);
+        let steerZ = dz / (dist || 1);
+        for (let j = Math.max(0, i - 12); j < Math.min(activeCount, i + 12); j++) {
+          if (j === i) continue;
+          const o = walkers[j]!;
+          const rx = w.x - o.x;
+          const rz = w.z - o.z;
+          const d2 = rx * rx + rz * rz;
+          if (d2 > 0.01 && d2 < 1.3) {
+            const push = (1.15 - Math.sqrt(d2)) * 0.65;
+            const inv = 1 / Math.sqrt(d2);
+            steerX += rx * inv * push;
+            steerZ += rz * inv * push;
+          }
+        }
+        const sLen = Math.hypot(steerX, steerZ) || 1;
+        const step = Math.min(dist, w.speed * dt);
+        w.x += (steerX / sLen) * step;
+        w.z += (steerZ / sLen) * step;
+        w.heading = lerpAngle(w.heading, Math.atan2(steerX, steerZ), Math.min(1, dt * 6.5));
+
+        w.group.position.x = w.x;
+        w.group.position.z = w.z;
+        w.group.rotation.y = w.heading;
 
         w.phase += dt * w.speed * 3.4;
         const swing = Math.sin(w.phase) * 0.48;

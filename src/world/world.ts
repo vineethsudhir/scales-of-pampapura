@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PLAY_PITCH } from '../engine/camera.ts';
 import { CATALOG } from '../models/catalog.ts';
 import { buildModel } from '../models/index.ts';
 import { MAT } from '../models/kit.ts';
@@ -9,6 +10,9 @@ import { createMarkerSprite, createPlayerRig } from './actors.ts';
 import type { PlayerRig } from './actors.ts';
 import { buildCrowds } from './crowds.ts';
 import type { CrowdRig } from './crowds.ts';
+import { buildBarricades } from './barricades.ts';
+import { buildGuildInterior } from './guildInterior.ts';
+import type { GuildInterior } from './guildInterior.ts';
 import { PLACES } from './layout.ts';
 import { buildTerrain } from './terrain.ts';
 import type { TerrainRig } from './terrain.ts';
@@ -24,17 +28,25 @@ interface WatchMood {
   glowIntensity: number;
 }
 
+// True North-Up: +X = East (sunrise), -X = West (sunset). Calm daylight curve across watches 4..2.
 const WATCH_MOODS: Record<number, WatchMood> = {
-  4: { sunColor: 0xffd2a0, skyColor: 0xf7dcb0, sunIntensity: 2.3, hemiIntensity: 1.5, sunPos: [-75, 55, 45], glowIntensity: 0.2 },
-  3: { sunColor: 0xfff4e0, skyColor: 0xe6cfa0, sunIntensity: 2.7, hemiIntensity: 1.7, sunPos: [-45, 95, 35], glowIntensity: 0 },
-  2: { sunColor: 0xffe2b0, skyColor: 0xefc98f, sunIntensity: 2.5, hemiIntensity: 1.6, sunPos: [25, 78, 42], glowIntensity: 0.15 },
-  1: { sunColor: 0xff9a5c, skyColor: 0xd98a5f, sunIntensity: 2.0, hemiIntensity: 1.2, sunPos: [78, 42, 40], glowIntensity: 1.4 },
-  0: { sunColor: 0x8fa0d8, skyColor: 0x2c2f4a, sunIntensity: 0.9, hemiIntensity: 0.65, sunPos: [40, 65, -30], glowIntensity: 2.2 },
+  4: { sunColor: 0xffe0b5, skyColor: 0xf4dfb8, sunIntensity: 2.35, hemiIntensity: 1.55, sunPos: [80, 56, 36], glowIntensity: 0.15 },
+  3: { sunColor: 0xfff5e4, skyColor: 0xead6b0, sunIntensity: 2.65, hemiIntensity: 1.68, sunPos: [26, 98, 28], glowIntensity: 0 },
+  2: { sunColor: 0xffe6bc, skyColor: 0xecd09e, sunIntensity: 2.45, hemiIntensity: 1.58, sunPos: [-32, 84, 34], glowIntensity: 0.12 },
+  1: { sunColor: 0xffa86a, skyColor: 0xdd9a70, sunIntensity: 2.05, hemiIntensity: 1.25, sunPos: [-82, 44, 38], glowIntensity: 1.35 },
+  0: { sunColor: 0x94a8de, skyColor: 0x323654, sunIntensity: 0.95, hemiIntensity: 0.7, sunPos: [-48, 68, -28], glowIntensity: 2.1 },
 };
+
+/** Height of the trader's head, the part that has to stay in view. */
+const HEAD_Y = 2;
+/** Seconds between checks for a building in front of the trader. */
+const HIDDEN_EVERY = 0.1;
 
 export interface WorldScene {
   scene: THREE.Scene;
   player: PlayerRig;
+  guildInterior: GuildInterior;
+  setInsideGuild(inside: boolean): void;
   update(dt: number, state: SimState, px: number, pz: number, heading: number, speed: number): void;
 }
 
@@ -51,15 +63,20 @@ export function buildWorld(): WorldScene {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
   Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 1, far: 300 });
-  sun.position.set(-55, 85, 40);
+  sun.position.set(80, 56, 36);
   scene.add(sun);
 
+  const exterior = new THREE.Group();
+  exterior.name = 'exterior_valley';
+  scene.add(exterior);
+
   const terrain: TerrainRig = buildTerrain();
-  scene.add(terrain.group);
+  exterior.add(terrain.group);
 
   const scatter = buildScatter();
-  scene.add(scatter);
+  exterior.add(scatter);
 
+  const buildings: THREE.Object3D[] = [];
   const markers: { obj: THREE.Object3D; baseY: number; phase: number }[] = [];
   const animatedProps: { kind: 'coracle' | 'horse' | 'npc'; obj: THREE.Object3D; baseY: number; phase: number }[] = [];
 
@@ -68,25 +85,26 @@ export function buildWorld(): WorldScene {
     const g = buildModel(p.m, { seed: p.seed ?? idx + 1, ...(p.variant ? { variant: p.variant } : {}) });
     g.position.set(p.x, 0, p.z);
     g.rotation.y = p.ry ?? 0;
-    scene.add(g);
+    exterior.add(g);
 
     const meta = CATALOG[p.m];
+    if (!p.m.startsWith('npc_') && meta.h > HEAD_Y) buildings.push(g);
     if (p.m.startsWith('npc_')) {
       const marker = createMarkerSprite('npc');
       marker.position.set(p.x, meta.h + 0.75, p.z);
-      scene.add(marker);
+      exterior.add(marker);
       markers.push({ obj: marker, baseY: meta.h + 0.75, phase: idx * 0.9 });
       animatedProps.push({ kind: 'npc', obj: g, baseY: 0, phase: idx * 1.1 });
     } else if (p.m.startsWith('stall_') || p.m === 'guild_hall') {
       const marker = createMarkerSprite(p.m === 'guild_hall' ? 'guild' : 'stall');
       marker.position.set(p.x, meta.h + 0.85, p.z);
-      scene.add(marker);
+      exterior.add(marker);
       markers.push({ obj: marker, baseY: meta.h + 0.85, phase: idx * 0.7 });
     } else if (p.m in WONDERS && p.m !== 'gateway_zigzag') {
       const marker = createMarkerSprite('wonder');
       const yPos = Math.max(2.2, meta.h + 1.1);
       marker.position.set(p.x, yPos, p.z);
-      scene.add(marker);
+      exterior.add(marker);
       markers.push({ obj: marker, baseY: yPos, phase: idx * 0.55 });
     } else if (p.m === 'coracle') {
       g.position.y = -0.22;
@@ -96,27 +114,73 @@ export function buildWorld(): WorldScene {
     }
   }
 
+  // The garland stall and its attendant stand on Hemakuta Hill only while hired
+  const garlands = exterior.getObjectByName('garlands')!;
+  const seller = buildModel('npc_broker', { seed: 5, variant: 'musician' });
+  seller.position.z = -0.9;
+  garlands.add(seller);
+
   const crowds: CrowdRig = buildCrowds();
-  scene.add(crowds.group);
+  exterior.add(crowds.group);
+
+  const barricades = buildBarricades();
+  exterior.add(barricades.group);
+
+  const guildInterior = buildGuildInterior();
+  scene.add(guildInterior.group);
 
   const player = createPlayerRig();
   scene.add(player.group);
+
+  let insideGuild = false;
+  const interiorBg = new THREE.Color(0x2a1d18);
 
   const curSky = new THREE.Color(PAL.sand);
   const targetSky = new THREE.Color(PAL.sand);
   const curSun = new THREE.Color(0xffe2b0);
   const targetSun = new THREE.Color(0xffe2b0);
-  const targetSunPos = new THREE.Vector3(-55, 85, 40);
+  const targetSunPos = new THREE.Vector3(80, 56, 36);
   let elapsed = 0;
+
+  const toCamera = new THREE.Vector3(0, Math.sin(PLAY_PITCH), Math.cos(PLAY_PITCH));
+  const sight = new THREE.Raycaster();
+  const head = new THREE.Vector3();
+  let hiddenIn = 0;
 
   return {
     scene,
     player,
+    guildInterior,
+    setInsideGuild(inside: boolean) {
+      insideGuild = inside;
+      exterior.visible = !inside;
+      guildInterior.group.visible = inside;
+    },
     update(dt: number, state: SimState, px: number, pz: number, heading: number, speed: number) {
       elapsed += dt;
+      player.sync(state, px, pz, heading, speed, dt);
+      if (insideGuild) {
+        player.setHidden(false);
+        hiddenIn = 0;
+        guildInterior.update(elapsed);
+        scene.background = interiorBg;
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.color.copy(interiorBg);
+          scene.fog.density = 0.0004;
+        }
+        MAT.glow.emissiveIntensity = 1.6;
+        return;
+      }
+      hiddenIn -= dt;
+      if (hiddenIn <= 0) {
+        hiddenIn = HIDDEN_EVERY;
+        sight.set(head.copy(player.group.position).setY(player.group.position.y + HEAD_Y), toCamera);
+        player.setHidden(sight.intersectObjects(buildings, true).length > 0);
+      }
       terrain.update(elapsed);
       crowds.update(dt, era(state.day));
-      player.sync(state, px, pz, heading, speed, dt);
+      garlands.visible = state.workers.includes('stall_attendant');
+      barricades.update(dt, elapsed, state, px, pz);
 
       // Animate markers & ambient props
       for (const mk of markers) {
@@ -147,7 +211,7 @@ export function buildWorld(): WorldScene {
         targetSun.lerp(new THREE.Color(0xd8a888), 0.25);
       }
 
-      const blend = 1 - Math.exp(-dt * 2.5);
+      const blend = 1 - Math.exp(-dt * 0.65);
       curSky.lerp(targetSky, blend);
       curSun.lerp(targetSun, blend);
       scene.background = curSky;

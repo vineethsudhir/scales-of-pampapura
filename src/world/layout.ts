@@ -44,6 +44,13 @@ export const PORTALS: readonly Portal[] = [
   { x: -10, z: -22, axis: 'x', half: 3 },                      // 5: soolai <-> hampi (Internal)
 ];
 
+/** Ground a closed portal's bar occupies: the whole 10-deep S-bend at a toll gate, a thin line across a city road. */
+export function closedRect(p: Portal): { x0: number; x1: number; z0: number; z1: number } {
+  const along = p.gate ? 5 : 0.4;
+  const [hx, hz] = p.axis === 'x' ? [along, p.half] : [p.half, along];
+  return { x0: p.x - hx, x1: p.x + hx, z0: p.z - hz, z1: p.z + hz };
+}
+
 /**
  * Impassable lines [x0, z0, x1, z1], thickness BARRIER_T.
  * Faithfully echoes the boulder dykes & concentric fortification walls from the ASI Valley Model
@@ -85,6 +92,8 @@ export const ROADS: readonly (readonly [number, number])[][] = [
   [[44, -22], [44, 42], [-36, 42], [-36, -22]],
   // Vitthala Bazaar riverside spur
   [[44, -22], [58, -22]],
+  // Foreign Caravan Highway entering from the East pass right beside the Islamic / Moorish Quarter!
+  [[44, 42], [70, 42]],
   // Kamalapura southern caravan road
   [[-12, 42], [-12, 62]],
 ];
@@ -98,6 +107,8 @@ export const PLACES: readonly Place[] = [
   { m: 'gopuram_virupaksha', x: -58, z: -22, ry: Q },
   ...mandapasEW(-29, 0, [-46, -26, -18]),
   ...mandapasEW(-15, Math.PI, [-46, -26]),
+  // Hemakuta Hill (#5), the shrine hill just south of Virupaksha; its stair faces the Krishna road
+  { m: 'hemakuta_hill', x: -51, z: -8.2 },
   { m: 'guild_hall', x: -46, z: -37 },
   { m: 'stall_spice', x: -18, z: -15, ry: Math.PI },
   { m: 'npc_guild_elder', id: 'gauramma_settiti', x: -40, z: -31 },
@@ -108,6 +119,7 @@ export const PLACES: readonly Place[] = [
   { m: 'stall_betel', x: -28, z: 12, ry: -Q },
   ...mandapasNS(-46, Q, [4, 20]),
   { m: 'warehouse', x: -20, z: 10 },
+  { m: 'aqueduct', x: -54, z: 14 }, // over the Hiriya Canal
   { m: 'npc_farmer', id: 'basavanna_kadirampura', variant: 'farmer', x: -31.5, z: 16 },
   { m: 'npc_broker', id: 'bibi_zaynab', variant: 'weaver', x: -41, z: 17 },
 
@@ -116,7 +128,9 @@ export const PLACES: readonly Place[] = [
   // Mahanavami Dibba, Stepped Tank + Aqueduct in the heart, Pan Supari Bazaar along the avenue!
   { m: 'elephant_stables', x: -6, z: 33 },
   { m: 'lotus_mahal', x: 12, z: 34 },
-  { m: 'mahanavami_dibba', x: -54, z: 42 },
+  { m: 'mahanavami_dibba', x: -54, z: 33.5 },
+  { m: 'royal_palace', x: -50.5, z: 55 },
+  { m: 'palace_pavilion', x: -64.5, z: 55 },
   { m: 'stepped_tank', x: -24, z: 54 },
   { m: 'aqueduct', x: -35, z: 54 },
   { m: 'stall_betel', x: -2, z: 49, ry: Math.PI },
@@ -126,7 +140,7 @@ export const PLACES: readonly Place[] = [
 
   // ---- 4. MOORISH / CAVALRY QUARTER (E: x 24..70, z 6..66 — Local Traders & Royal Officers) ----
   { m: 'nine_domed_mosque', x: 56, z: 32 },
-  { m: 'moorish_watchtower', x: 60, z: 44 },
+  { m: 'moorish_watchtower', x: 60, z: 47.5 },
   { m: 'stall_textile', x: 37, z: 35 },
   { m: 'npc_royal_guard', id: 'nayaka_venkatarama', x: 41, z: 36.5 },
   { m: 'npc_broker', id: 'ramaswamy_road_crier', variant: 'caravaneer', x: 33, z: 36.5 },
@@ -134,7 +148,9 @@ export const PLACES: readonly Place[] = [
   { m: 'gateway_zigzag', x: 44, z: 6, ry: 0, variant: 'bhima' },
 
   // ---- 5. VITTHALA INTERNATIONAL BAZAAR (NE: x 24..70, z -44..6 — ALL International Merchants!) ----
+  { m: 'vitthala_temple', x: 35, z: -37 },
   { m: 'stone_chariot', x: 44, z: -34 },
+  { m: 'musical_hall', x: 56, z: -38 },
   { m: 'stall_horse', x: 58, z: -29 },
   { m: 'stall_porcelain', x: 48, z: -15, ry: Math.PI },
   { m: 'npc_portuguese', id: 'duarte_vaz', x: 52, z: -25 },
@@ -168,16 +184,21 @@ export const PLACES: readonly Place[] = [
 /** Authentic ASI Museum Valley & Royal Centre numbered flags shown on the Museum Map view */
 export const MUSEUM_FLAGS: readonly MuseumFlag[] = [
   { label: 'Virupaksha Temple', x: -58, z: -22, y: 16 },
+  { label: 'Hemakuta Hill', x: -51, z: -8, y: 7 },
   { label: 'Hampi Bazaar', x: -32, z: -22, y: 4.5 },
   { label: 'Krishna Bazaar', x: -36, z: 12, y: 4.5 },
   { label: 'Matanga Hill', x: 6, z: 8, y: 8 },
   { label: 'Soolai Bazaar', x: 7, z: -22, y: 4.5 },
+  { label: 'Vitthala Temple', x: 35, z: -37, y: 12.5 },
   { label: 'Vitthala Stone Chariot', x: 44, z: -34, y: 6 },
-  { label: 'Vitthala Bazaar', x: 54, z: -22, y: 4 },
+  { label: 'Musical Pillars Hall', x: 56, z: -38, y: 6 },
+  { label: 'Vitthala Bazaar', x: 52, z: -22, y: 4 },
   { label: 'Talarigatta Toll Gate', x: 24, z: -22, y: 8.5 },
   { label: 'Bhima’s Toll Gate', x: 44, z: 6, y: 8.5 },
   { label: 'Royal Enclosure Arch', x: 24, z: 42, y: 4.5 },
-  { label: 'Mahanavami Dibba', x: -54, z: 42, y: 6 },
+  { label: 'Mahanavami Dibba', x: -54, z: 33.5, y: 6 },
+  { label: 'Royal Palace', x: -50.5, z: 55, y: 7 },
+  { label: 'Royal Pavilion', x: -64.5, z: 55, y: 6 },
   { label: 'Stepped Tank & Aqueduct', x: -24, z: 54, y: 2.5 },
   { label: 'Lotus Mahal', x: 12, z: 34, y: 8 },
   { label: 'Elephant Stables', x: -6, z: 33, y: 7.5 },
@@ -185,5 +206,13 @@ export const MUSEUM_FLAGS: readonly MuseumFlag[] = [
   { label: 'Anjanadri Hill', x: -24, z: -57, y: 8 },
   { label: 'Anegundi Citadel', x: 42, z: -57, y: 8 },
   { label: 'Islamic Quarter & Mosque', x: 56, z: 32, y: 7 },
+  { label: 'Foreign Caravan Road', x: 65, z: 42, y: 4 },
   { label: 'Hiriya Canal', x: -55, z: 16, y: 1.5 },
 ];
+
+const HILL = PLACES.find((p) => p.m === 'hemakuta_hill')!;
+/** Ground height: 0 everywhere but Hemakuta's stair (model x 2.1 to 6) and the terrace it climbs to. */
+export function groundY(x: number, z: number): number {
+  const dx = x - HILL.x;
+  return Math.abs(dx) > 6 || Math.abs(z - HILL.z) > 4.5 ? 0 : 2.4 * Math.min(1, (6 - dx) / 3.9);
+}

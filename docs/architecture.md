@@ -111,7 +111,7 @@ A seed and its command list replay identically on one browser engine. `Math.exp`
 
 The camera never rotates, so roofs and front (+Z) faces are what players see. Model detail belongs there.
 
-**Hidden player.** When a building covers the trader, draw a flat vermilion silhouette through it: a second pass of the player mesh with `depthFunc: GreaterDepth` and `depthWrite: false`.
+**Hidden player.** When a building covers the trader, show a small gold pointer above the head, through the building. `world.ts` casts a ray from the head toward the camera ten times a second to decide. Never tint or overdraw the character: an earlier vermilion silhouette bled through the model's own overlapping parts.
 
 ### 3.3 Where each influence shows up
 
@@ -246,7 +246,7 @@ So shocks fade over a few days, and dumping 60 bolts of cloth on one bazaar ruin
 - **Travel** costs one watch per ring step, whether walked or fast-travelled. Fast travel unlocks for any district already visited.
 - **Sunka toll** at each gate: 2 panam plus 2% of cargo value, reduced by up to 40% with high Maryada.
 - **Night road** skips the toll. The chance of being caught starts at 30% and rises 12 points per point of heat. If caught, you lose the cargo, 20 Maryada and a fine of half the cargo's value (at least 60).
-- **Carts.** Backpack (20 load), handcart (160 panam, 60 load), ox-cart (600 panam, 160 load). Carts also set how many gems and horses you can move.
+- **Carts.** Backpack (20 load), handcart (160 panam, 60 load), ox-cart (600 panam, 160 load). Carts also set how many gems and horses you can move, and raise pay for a shift of work by 8 and 18 panam.
 - **Hundi.** Borrow up to your net worth × (0.5 + Maryada/100). Interest is 3% a day, compounding, due in 5 days. Default sells your goods at 70% of base value, then your carts, and costs 25 Maryada. After two defaults nobody lends to you.
 - **Maryada (0–100).** +1 for a day with a profitable sale, +5 for a delivered guild contract, +6 for a loan repaid after at least 3 days, +6 for endowing a tank or temple (50 panam, doubling each time). A missed contract costs 8.
 - **Guild contracts.** One on the board, refreshed every two days or when taken. Pays 15% over the normal price at the destination within three days.
@@ -267,8 +267,8 @@ List the honest choice first. That makes Ending 1 a temptation the player gives 
 | Ending | Exact trigger | Player's role |
 |---|---|---|
 | **1. Banished** | Caught on the smuggler's run while destitute, **or** caught on the night road and unable to pay the fine | Chose the crime |
-| **4. One of the Eight** | Day 20, at Pan Supari, net worth ≥ **4,000**, Maryada ≥ **50**, no debt, no heat, and accepts | Must be ready on one known day |
-| **3. Vesuvius** | Days 21–25, at Vitthala, net worth ≥ **1,500**, Maryada ≥ **30**, no debt, and accepts | Invited, and may refuse |
+| **4. One of the Eight** | Day 20, at Pan Supari, net worth ≥ **5,500**, Maryada ≥ **50**, no debt, no heat, and accepts | Must be ready on one known day |
+| **3. Vesuvius** | Days 21–25, at Vitthala, net worth ≥ **2,500**, Maryada ≥ **30**, no debt, and accepts | Invited, and may refuse |
 | **2. Chandragiri** | Day 28 ends with no other ending | Everyone still in the city |
 
 No run can stall: the day counter always reaches 28. A rich player who refuses both offers still flees, with a different closing paragraph. The HUD shows progress toward the seat from Day 8 and toward the voyage from Day 21, so neither ending depends on a hidden number.
@@ -719,7 +719,7 @@ export const CATALOG = {
   stall_betel: stall('stall_betel', 'Pan Supari Stall'),
   // S-bend: enter at the right of the front face, leave at the left of the back face; 3 wide throughout.
   gateway_zigzag: m('gateway_zigzag', 'B', 'Zigzag Gateway', 14, 10, 8, 3500, {
-    variants: ['talarigatta', 'domed', 'bhima'], parts: ['barrier'],
+    variants: ['talarigatta', 'bhima'],
     colliders: [box(-2.75, 3.5, 8.5, 3), box(5.75, 3.5, 2.5, 3), box(-6.5, 0, 1, 4), box(6.5, 0, 1, 4), box(-5.75, -3.5, 2.5, 3), box(2.75, -3.5, 8.5, 3)],
   }),
   wall_segment: m('wall_segment', 'B', 'Fort Wall', 8, 1.6, 3.6, 300, { instanced: true }),
@@ -1200,11 +1200,11 @@ export const MULT: Record<GoodId, readonly number[]> = {
   horse:     [1.12, 1.1,  1.3,  0.94, 0.82, 1.05],
 };
 
-export interface CartDef { id: 'backpack' | 'handcart' | 'oxcart'; cap: number; horses: number; gems: number; price: number; upkeep: number }
+export interface CartDef { id: 'backpack' | 'handcart' | 'oxcart'; cap: number; horses: number; gems: number; price: number; upkeep: number; workBonus: number }
 export const CARTS: readonly CartDef[] = [
-  { id: 'backpack', cap: 20,  horses: 0, gems: 1, price: 0,   upkeep: 0 },
-  { id: 'handcart', cap: 60,  horses: 1, gems: 3, price: 160, upkeep: 2 },
-  { id: 'oxcart',   cap: 160, horses: 4, gems: 8, price: 600, upkeep: 6 },
+  { id: 'backpack', cap: 20,  horses: 0, gems: 1, price: 0,   upkeep: 0, workBonus: 0 },
+  { id: 'handcart', cap: 60,  horses: 1, gems: 3, price: 160, upkeep: 2, workBonus: 8 },
+  { id: 'oxcart',   cap: 160, horses: 4, gems: 8, price: 600, upkeep: 6, workBonus: 18 },
 ];
 
 export const C = {

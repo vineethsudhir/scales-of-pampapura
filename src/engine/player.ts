@@ -2,7 +2,7 @@ import { CATALOG } from '../models/catalog.ts';
 import type { ModelMeta } from '../models/types.ts';
 import { RING } from '../sim/data.ts';
 import type { DistrictId } from '../sim/data.ts';
-import { BARRIERS, BARRIER_T, DISTRICTS, PLACES, PORTALS, RIVER_Z, WORLD } from '../world/layout.ts';
+import { BARRIERS, BARRIER_T, closedRect, DISTRICTS, PLACES, PORTALS, RIVER_Z, WORLD } from '../world/layout.ts';
 import type { Place, Portal } from '../world/layout.ts';
 
 interface Rect { x0: number; x1: number; z0: number; z1: number }
@@ -36,12 +36,13 @@ const SOLIDS: readonly Rect[] = [
 const PLAYER_R = 0.42;
 const WALK_SPEED = 7.6;
 
+const CLOSED = PORTALS.map(closedRect);
+const inside = (s: Rect, x: number, z: number) =>
+  x > s.x0 - PLAYER_R && x < s.x1 + PLAYER_R && z > s.z0 - PLAYER_R && z < s.z1 + PLAYER_R;
+
 function blockedAt(x: number, z: number): boolean {
   if (x < WORLD.minX + 1 || x > WORLD.maxX - 1 || z < RIVER_Z + 0.8 || z > WORLD.maxZ - 1) return true;
-  for (const s of SOLIDS) {
-    if (x > s.x0 - PLAYER_R && x < s.x1 + PLAYER_R && z > s.z0 - PLAYER_R && z < s.z1 + PLAYER_R) return true;
-  }
-  return false;
+  return SOLIDS.some((s) => inside(s, x, z));
 }
 
 import { WONDERS } from '../ui/wonders.ts';
@@ -70,6 +71,9 @@ export class PlayerController {
   vx = 0;
   vz = 0;
   private portalCooldown = 0;
+  private barCooldown = 0;
+  /** Set by main from portalBlock(). A closed portal is solid ground, and pushing on it reports the portal. */
+  portalClosed: (index: number) => boolean = () => false;
 
   constructor(startDistrict: DistrictId = 'hampi_bazaar') {
     const d = DISTRICTS.find((k) => k.id === startDistrict) ?? DISTRICTS[0]!;
@@ -96,8 +100,14 @@ export class PlayerController {
     const dx = mx * WALK_SPEED * dt;
     const dz = mz * WALK_SPEED * dt;
 
-    if (dx !== 0 && !blockedAt(this.x + dx, this.z)) this.x += dx;
-    if (dz !== 0 && !blockedAt(this.x, this.z + dz)) this.z += dz;
+    let bar = -1;
+    const free = (x: number, z: number) => {
+      const hit = CLOSED.findIndex((r, i) => inside(r, x, z) && this.portalClosed(i));
+      if (hit >= 0) bar = hit;
+      return hit < 0 && !blockedAt(x, z);
+    };
+    if (dx !== 0 && free(this.x + dx, this.z)) this.x += dx;
+    if (dz !== 0 && free(this.x, this.z + dz)) this.z += dz;
 
     this.vx = dt > 0 ? (this.x - prevX) / dt : 0;
     this.vz = dt > 0 ? (this.z - prevZ) / dt : 0;
@@ -109,6 +119,13 @@ export class PlayerController {
       this.heading += diff * Math.min(1, dt * 14);
     }
 
+    this.barCooldown = Math.max(0, this.barCooldown - dt);
+    if (bar >= 0) {
+      if (this.barCooldown > 0) return null;
+      this.barCooldown = 2.8; // one refusal toast per push, not one per frame
+      const a = RING[bar]!;
+      return { portalIndex: bar, portal: PORTALS[bar]!, targetDistrict: a === currentDistrict ? RING[(bar + 1) % RING.length]! : a };
+    }
     if (this.portalCooldown > 0) return null;
 
     // Check portal crossings
@@ -190,18 +207,19 @@ export class PlayerController {
       }
     }
 
-    // Also allow interacting with a nearby toll gate manually
+    // Also allow interacting with a nearby toll gate, or with the guard at any closed road
     for (let i = 0; i < PORTALS.length; i++) {
       const p = PORTALS[i]!;
-      if (!p.gate) continue;
+      const closed = this.portalClosed(i);
+      if (!p.gate && !closed) continue;
       const a = RING[i]!;
       const b = RING[(i + 1) % RING.length]!;
       if (a !== currentDistrict && b !== currentDistrict) continue;
       const dist = Math.hypot(this.x - p.x, this.z - p.z);
-      if (dist <= 6.2 && (!best || dist < best.dist)) {
+      if (dist <= (p.gate && closed ? 8 : 6.2) && (!best || dist < best.dist)) {
         best = {
           kind: 'gate',
-          label: `${p.gate.charAt(0).toUpperCase() + p.gate.slice(1)} Toll Gate`,
+          label: p.gate ? `${p.gate.charAt(0).toUpperCase() + p.gate.slice(1)} Toll Gate` : 'City Road',
           portalIndex: i,
           portal: p,
           targetDistrict: a === currentDistrict ? b : a,

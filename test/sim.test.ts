@@ -5,7 +5,7 @@ import { createGame, dispatch, netWorth } from '../src/sim/engine.ts';
 import type { SimState } from '../src/sim/engine.ts';
 
 const rich = (seed: number, p: Partial<SimState> = {}): SimState =>
-  Object.assign(createGame(seed), { stage: 2 as const, cash: 1e5, maryada: 100, cart: 2, loan: null }, p);
+  Object.assign(createGame(seed), { stage: 3 as const, cash: 1e5, maryada: 100, cart: 2, loan: null }, p);
 
 test('same seed and commands give the same state; state survives JSON', () => {
   const a = createGame(9);
@@ -64,7 +64,7 @@ test('ending 3: the voyage needs window, place, worth and name', () => {
 test('ending 4: the council seat needs court day, place, worth, name, no debt, no heat', () => {
   const at = 'pan_supari' as const;
   const loan = { day: 18, principal: 10, owed: 10, dueDay: 23 };
-  for (const bad of [{ day: 19 }, { cash: 3000 }, { maryada: 49 }, { heat: 1 }, { loan }]) {
+  for (const bad of [{ day: 19 }, { cash: 4000 }, { maryada: 49 }, { heat: 1 }, { loan }]) {
     const s = rich(1, { at, day: 20, ...bad });
     dispatch(s, { t: 'acceptSeat' });
     assert.equal(s.ending, null, JSON.stringify(bad));
@@ -80,23 +80,22 @@ test('doing nothing ruins you, but never soft-locks', () => {
   assert.equal(s.ending, 'chandragiri');
   assert.ok(netWorth(s) < C.startCash);
 });
-test('progressive onboarding: starts debt-free in Hampi only, unlocks city then credit', () => {
+test('progressive onboarding: starts debt-free in Hampi only, and the first road opens by working and buying', () => {
   const s = createGame(7);
   assert.equal(s.stage, 0);
   assert.equal(s.loan, null);
-  // Cannot leave Hampi Bazaar or borrow before learning basics
-  assert.deepEqual(dispatch(s, { t: 'travel', to: 'krishna_bazaar' })[0], { t: 'refused', reason: 'tutorial_hampi_only' });
-  assert.deepEqual(dispatch(s, { t: 'borrow', amount: 50 })[0], { t: 'refused', reason: 'learn_first' });
-  // Work 1 shift (time for money) + buy 1 pepper -> unlocks Stage 1!
+  assert.deepEqual(dispatch(s, { t: 'travel', to: 'krishna_bazaar' })[0], { t: 'refused', reason: 'krishna_locked' });
+  assert.deepEqual(dispatch(s, { t: 'borrow', amount: 50 })[0], { t: 'refused', reason: 'stage_locked' });
   const wEv = dispatch(s, { t: 'work' });
   assert.equal(wEv[0]?.t, 'insight');
   assert.equal(s.insights.includes('time_for_money'), true);
   dispatch(s, { t: 'buy', good: 'pepper', qty: 1 });
-  assert.equal(s.stage, 1);
-  // Still cannot borrow or enter Vitthala until mastering arbitrage
-  assert.deepEqual(dispatch(s, { t: 'borrow', amount: 50 })[0], { t: 'refused', reason: 'learn_first' });
-  // Hire a worker in Stage 1 and test overnight payroll settlement
-  const hEv = dispatch(s, { t: 'hire', worker: 'porter' });
-  assert.equal(hEv[0]?.t, 'hired');
-  assert.deepEqual(s.workers, ['porter']);
+  dispatch(s, { t: 'work' });
+  dispatch(s, { t: 'buy', good: 'pepper', qty: 1 });
+  assert.equal(s.stage, 0, 'one shift short');
+  assert.deepEqual(dispatch(s, { t: 'work' }).at(-1), { t: 'stageUp', stage: 1 });
+  // Hiring and credit still wait
+  assert.deepEqual(dispatch(s, { t: 'hire', worker: 'porter' }), [{ t: 'refused', reason: 'stage_locked' }]);
+  assert.deepEqual(dispatch(s, { t: 'borrow', amount: 50 }), [{ t: 'refused', reason: 'stage_locked' }]);
+  assert.equal(dispatch(s, { t: 'travel', to: 'krishna_bazaar' })[0]?.t, 'moved');
 });

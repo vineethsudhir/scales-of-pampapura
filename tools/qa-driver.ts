@@ -10,9 +10,10 @@
  *   node tools/qa-driver.ts --seed 1509 --persona toll_smuggler
  *   node tools/qa-driver.ts --seed 1509 --persona council_climber
  *   node tools/qa-driver.ts --seed 1509 --persona italy_voyager
+ *   node tools/qa-driver.ts --seed 1509 --persona temple_friend   (monument deeds and the hilltop stall, no city trade)
  */
 import * as E from '../src/sim/engine.ts';
-import { C, CARTS, GOOD, GOODS, RING, WORKER } from '../src/sim/data.ts';
+import { C, CARTS, GOALS, GOODS, RING, WORKER } from '../src/sim/data.ts';
 import type { Command, SimEvent, SimState } from '../src/sim/engine.ts';
 import type { DistrictId, GoodId } from '../src/sim/data.ts';
 
@@ -31,10 +32,18 @@ function parseArgs() {
   return { seed, scriptJson, persona, verbose };
 }
 
-function stepPath(from: DistrictId, to: DistrictId): DistrictId {
-  const i = RING.indexOf(from);
-  const f = (RING.indexOf(to) - i + RING.length) % RING.length;
-  return RING[(i + (f <= 3 ? 1 : RING.length - 1)) % RING.length]!;
+/** Next district on the shortest way round that meets no closed district. */
+function stepPath(s: SimState, to: DistrictId): DistrictId {
+  const i = RING.indexOf(s.at), n = RING.length;
+  const way = (step: number) => {
+    for (let k = 1; k < n; k++) {
+      const d = RING[(i + k * step) % n]!;
+      if (E.districtBlock(s, d)) return n;
+      if (d === to) return k;
+    }
+    return n;
+  };
+  return RING[(i + (way(1) <= way(n - 1) ? 1 : n - 1)) % n]!;
 }
 
 interface TraceEntry {
@@ -74,6 +83,9 @@ function summarize(s: SimState, trace: TraceEntry[], verbose: boolean) {
           cart: CARTS[s.cart]?.id,
           workersEnd: s.workers,
           workedShifts: s.workedCount,
+          goodSales: s.soldCount,
+          deedsDone: trace.flatMap((t) => t.events.filter((e) => e.t === 'deed')).length,
+          stageDays: trace.flatMap((t) => t.events.filter((e) => e.t === 'stageUp').map(() => t.day)),
           tollsPaidCount: tollsPaid.length,
           totalTollsPanam: tollsPaid.reduce((a, e) => a + e.toll, 0),
           payrollSettlements: payrollEvents.length,
@@ -110,6 +122,15 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
     return events;
   };
 
+  /** One step towards `to`; short of the toll, sell cargo for it one by one, or failing that work a shift. */
+  const walk = (to: DistrictId) => {
+    const next = stepPath(s, to);
+    while (act({ t: 'travel', to: next }).some((e) => e.t === 'refused' && e.reason === 'toll')) {
+      const held = GOODS.find((g) => s.inv[g] > 0);
+      act(held ? { t: 'sell', good: held, qty: 1 } : { t: 'work' });
+      if (!held) return;
+    }
+  };
   let guard = 0;
   while (!s.ending && guard++ < 600) {
     if (s.destitute) {
@@ -127,8 +148,27 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
 
     // Complete Stage 0 cleanly for non-pure-wage personas
     if (s.stage === 0) {
-      if (s.workedCount === 0) { act({ t: 'work' }); continue; }
-      if (s.boughtCount === 0) { act({ t: 'buy', good: 'pepper', qty: 2 }); continue; }
+      const { worked = 0, bought = 0 } = GOALS[0]!.need;
+      if (s.workedCount >= worked && s.boughtCount < bought && !E.buyBlock(s, 'pepper')) act({ t: 'buy', good: 'pepper', qty: 3 });
+      else act({ t: s.watches > 0 ? 'work' : 'endDay' });
+      continue;
+    }
+
+    if (persona === 'temple_friend') {
+      if (!E.hireBlock(s, 'stall_attendant')) act({ t: 'hire', worker: 'stall_attendant' });
+      if (!E.deedBlock(s, 'lamps')) act({ t: 'deed', id: 'lamps' });
+      act(!E.deedBlock(s, 'scribe') ? { t: 'deed', id: 'scribe' } : { t: s.watches > 0 ? 'work' : 'endDay' });
+      continue;
+    }
+
+    // Krishna only: shuttle light loads of pepper down and cloth back, and fill the day with shifts
+    if (s.stage === 1) {
+      const [sell, buy, to]: [GoodId, GoodId, DistrictId] = s.at === 'hampi_bazaar' ? ['textile', 'pepper', 'krishna_bazaar'] : ['pepper', 'textile', 'hampi_bazaar'];
+      if (s.inv[sell] > 0 && E.sellPrice(s, sell) > s.avgCost[sell]) act({ t: 'sell', good: sell, qty: s.inv[sell] });
+      if (s.watches > 1) { act({ t: 'work' }); continue; }
+      if (s.inv[buy] < 5 && !E.buyBlock(s, buy)) act({ t: 'buy', good: buy, qty: 5 });
+      act(s.watches > 0 ? { t: 'travel', to } : { t: 'endDay' });
+      continue;
     }
 
     if (persona === 'reckless_employer') {
@@ -149,8 +189,8 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
     }
 
     if (persona === 'toll_smuggler') {
-      // Unlocks Stage 2 then repeatedly sneaks Night Road at Talarigatta!
-      if (s.stage === 1) {
+      // Unlocks Stage 3 then repeatedly sneaks Night Road at Talarigatta!
+      if (s.stage === 2) {
         if (s.at === 'hampi_bazaar') {
           if (s.inv.pepper === 0) act({ t: 'buy', good: 'pepper', qty: 3 });
           if (s.watches > 0) act({ t: 'travel', to: 'krishna_bazaar' });
@@ -162,9 +202,9 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
         }
         continue;
       }
-      // Stage 2: walk to Soolai and keep sneaking across Talarigatta!
+      // Stage 3: walk to Soolai and keep sneaking across Talarigatta!
       if (s.at !== 'soolai_bazaar' && s.at !== 'vitthala_bazaar') {
-        if (s.watches > 0) act({ t: 'travel', to: stepPath(s.at, 'soolai_bazaar') });
+        if (s.watches > 0) act({ t: 'travel', to: stepPath(s, 'soolai_bazaar') });
         else act({ t: 'endDay' });
         continue;
       }
@@ -187,8 +227,9 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
       break;
     }
 
-    // Stage 1: quick local arbitrage Hampi (pepper) -> Pan Supari / Soolai + hire porter
-    if (s.stage === 1) {
+    // Stage 2: quick local arbitrage Hampi (pepper) -> Pan Supari / Soolai + hire porter
+    if (s.stage === 2) {
+      if (!E.hireBlock(s, 'stall_attendant') && s.cash >= WORKER.stall_attendant.hireCost + 35) act({ t: 'hire', worker: 'stall_attendant' });
       if (!E.hireBlock(s, 'porter') && s.cash >= WORKER.porter.hireCost + 35) act({ t: 'hire', worker: 'porter' });
       if (s.at === 'hampi_bazaar') {
         if (s.inv.pepper < 4 && !E.buyBlock(s, 'pepper')) act({ t: 'buy', good: 'pepper', qty: 6 });
@@ -199,13 +240,13 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
         if (s.watches > 0) act({ t: 'travel', to: 'hampi_bazaar' });
         else act({ t: 'endDay' });
       } else {
-        if (s.watches > 0) act({ t: 'travel', to: stepPath(s.at, 'hampi_bazaar') });
+        if (s.watches > 0) act({ t: 'travel', to: stepPath(s, 'hampi_bazaar') });
         else act({ t: 'endDay' });
       }
       continue;
     }
 
-    // Stage 2: Full Vitthala <-> Royal Centre / Hampi international loop!
+    // Stage 3: Full Vitthala <-> Royal Centre / Hampi international loop!
     if (s.loan && s.cash >= s.loan.owed && (s.day >= s.loan.dueDay - 1 || s.day >= 19)) act({ t: 'repay' });
     const nextCart = CARTS[s.cart + 1];
     if (nextCart && s.cash >= nextCart.price + 180) act({ t: 'upgradeCart' });
@@ -213,13 +254,13 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
       act({ t: 'endow' });
     }
     if (persona === 'council_climber' && s.day === C.courtDay && s.at !== 'pan_supari') {
-      if (s.watches > 0) act({ t: 'travel', to: stepPath(s.at, 'pan_supari') });
+      if (s.watches > 0) walk('pan_supari');
       else act({ t: 'endDay' });
       continue;
     }
     if (persona === 'italy_voyager' && s.day >= C.voyageFrom && s.day <= C.voyageTo && s.at !== 'vitthala_bazaar') {
       if (s.loan && s.cash >= s.loan.owed) act({ t: 'repay' });
-      if (s.watches > 0) act({ t: 'travel', to: stepPath(s.at, 'vitthala_bazaar') });
+      if (s.watches > 0) walk('vitthala_bazaar');
       else act({ t: 'endDay' });
       continue;
     }
@@ -247,14 +288,7 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
     }
 
     if (s.watches > 0) {
-      const nextStep = stepPath(s.at, target);
-      const ev = act({ t: 'travel', to: nextStep });
-      if (ev[0]?.t === 'refused' && ev[0].reason === 'toll') {
-        // Liquidate 1 item to pay toll
-        const held = GOODS.find((g) => s.inv[g] > 0);
-        if (held) act({ t: 'sell', good: held, qty: 1 });
-        else act({ t: 'work' });
-      }
+      walk(target);
     } else {
       act({ t: 'endDay' });
     }
@@ -279,5 +313,5 @@ if (scriptJson) {
 } else if (persona) {
   runPersona(seed, persona, verbose);
 } else {
-  console.log('Specify --persona <wage_worker|reckless_employer|toll_smuggler|council_climber|italy_voyager> or --script <JSON>');
+  console.log('Specify --persona <wage_worker|reckless_employer|toll_smuggler|council_climber|italy_voyager|temple_friend> or --script <JSON>');
 }
