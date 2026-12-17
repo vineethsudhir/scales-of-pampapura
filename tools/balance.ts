@@ -1,7 +1,8 @@
 // Balance harness: plays thousands of full runs per skill profile. Run with: npm run balance
 import * as E from '../src/sim/engine.ts';
-import { GOODS, GOOD, MULT, RING, CARTS, C, DEEDS, GOALS, WORKER } from '../src/sim/data.ts';
-import type { DeedId, GoodId, DistrictId } from '../src/sim/data.ts';
+import { GOODS, GOOD, MULT, RING, CARTS, C, CHOICES, DEEDS, OPENS_AT, WORKER } from '../src/sim/data.ts';
+import type { DeedId, GoodId, DistrictId, Path } from '../src/sim/data.ts';
+import { guideGoal } from '../src/world/guide.ts';
 interface Prof {
   skill: number;
   info: number;
@@ -13,29 +14,26 @@ interface Prof {
   desp: number;
   con: boolean;
   passive?: boolean;
+  /** which side it takes at each crossroads; random when absent */
+  path?: Path;
 }
 const B = { loan: 0, rep: false, cart: true, size: 0.7, night: 0, desp: 0.25, con: false };
 const P: Record<string, Prof> = {
   idle: { ...B, skill: 0, info: 1, passive: true },
   random: { ...B, skill: 0, info: 1 },
   novice: { ...B, skill: 0.35, info: 0.25, con: true },
-  casual: { ...B, skill: 0.65, info: 0.15, loan: 0.15, rep: true, size: 0.85, con: true },
-  good: { ...B, skill: 0.9, info: 0.08, loan: 0.4, rep: true, size: 1, con: true },
-  expert: { ...B, skill: 1, info: 0, loan: 1, rep: true, size: 1, con: true },
-  gambler: { ...B, skill: 0.1, info: 0.5, loan: 1, cart: false, size: 1, night: 0.8, desp: 0.8 },
+  casual: { ...B, skill: 0.65, info: 0.15, loan: 0.15, rep: true, size: 0.85, con: true, path: 'voyage' },
+  good: { ...B, skill: 0.9, info: 0.08, loan: 0.4, rep: true, size: 1, con: true, path: 'council' },
+  expert: { ...B, skill: 1, info: 0, loan: 1, rep: true, size: 1, con: true, path: 'council' },
+  gambler: { ...B, skill: 0.1, info: 0.5, loan: 1, cart: false, size: 1, night: 0.8, desp: 0.8, path: 'shadow' },
 };
-/** Shortest way round the ring that meets no closed district. */
-const route = (s: E.SimState, to: DistrictId) => {
-  const i = RING.indexOf(s.at);
-  const way = (step: number) => {
-    for (let k = 1; k < 6; k++) {
-      const d = RING[(i + k * step) % 6]!;
-      if (E.districtBlock(s, d)) return null;
-      if (d === to) return { first: RING[(i + step) % 6]!, hops: k };
-    }
-    return null;
-  };
-  return [way(1), way(5)].filter((w) => w !== null).sort((a, b) => a.hops - b.hops)[0] ?? null;
+const { route } = E;
+const OPENINGS = [OPENS_AT.krishna_bazaar, OPENS_AT.pan_supari, OPENS_AT.vitthala_bazaar];
+/** Takes the side it leans to, if it can pay. */
+const choose = (s: E.SimState, roll: number, path?: Path) => {
+  const ids = E.openChoices(s).filter((id) => s.cash + CHOICES[id].coin >= 0);
+  const id = ids.find((k) => CHOICES[k].path === path) ?? ids[Math.floor(roll * ids.length)];
+  return id ? E.dispatch(s, { t: 'choose', id }) : [];
 };
 let ins: Record<string, number> = {};
 function run(seed: number, p: Prof) {
@@ -48,7 +46,7 @@ function run(seed: number, p: Prof) {
   const opened = [0, 0, 0];
   const D = (c: E.Command) => {
     const ev = E.dispatch(s, c);
-    for (const e of ev) if (e.t === 'stageUp') opened[e.stage - 1] = s.day;
+    for (const e of ev) if (e.t === 'levelUp') OPENINGS.forEach((l, i) => { if (e.level >= l) opened[i] ||= s.day; });
     return ev;
   };
   const ok = (c: E.Command) => D(c)[0]?.t !== 'refused';
@@ -63,10 +61,8 @@ function run(seed: number, p: Prof) {
       D({ t: 'endDay' });
       continue;
     }
-    while (s.stage === 0 && s.watches > 0) {
-      if (s.workedCount >= GOALS[0]!.need.worked! && s.boughtCount < GOALS[0]!.need.bought!) D({ t: 'buy', good: 'pepper', qty: 3 });
-      else D({ t: 'work' });
-    }
+    if (s.level === 1) D({ t: 'work' });
+    if (s.level === 2) D({ t: 'buy', good: 'pepper', qty: 3 });
     if (p.skill >= 0.35 && !s.workers.includes('stall_attendant') && s.cash >= WORKER.stall_attendant.hireCost + 60) D({ t: 'hire', worker: 'stall_attendant' });
     if (p.skill >= 0.6 && !s.workers.includes('porter') && s.cash >= 60) D({ t: 'hire', worker: 'porter' });
     const base = (g: GoodId, d: DistrictId) => GOOD[g].base * MULT[g][RING.indexOf(d)]!;
@@ -85,6 +81,10 @@ function run(seed: number, p: Prof) {
     };
     let guard = 0;
     while (s.watches > 0 && !s.ending && guard++ < 8) {
+      choose(s, R(), p.path);
+      if (s.at === 'hampi_bazaar' && s.level === 6) D({ t: 'visit', id: 'hemakuta_hill' });
+      if (s.at === 'hampi_bazaar' && s.level === 8) D({ t: 'visit', id: 'guild_hall' });
+      if (s.at === 'vitthala_bazaar' && s.level === 12) D({ t: 'visit', id: 'musical_hall' });
       D({ t: 'deliverContract' });
       for (const g of GOODS)
         if (s.inv[g] && s.contract?.good !== g) {
@@ -94,7 +94,7 @@ function run(seed: number, p: Prof) {
       if (s.loan && s.cash > s.loan.owed * 1.6) D({ t: 'repay' });
       const nx = CARTS[s.cart + 1];
       if (p.cart && nx && s.cash > nx.price * 2) D({ t: 'upgradeCart' });
-      if (p.rep && s.maryada < C.seatMaryada && s.stage === 3 && s.cash > E.endowCost(s) * 8) D({ t: 'endow' });
+      if (p.rep && s.maryada < C.seatMaryada && E.featureUnlocked(s, 'credit') && s.cash > E.endowCost(s) * 8) D({ t: 'endow' });
       if (p.loan && !s.loan && s.day < 18 && R() < p.loan * (p.rep ? 0.5 : 1)) D({ t: 'borrow', amount: E.creditLimit(s) * (p.rep ? 0.6 : 1) });
       if (E.seatOpen(s)) {
         w20 = E.netWorth(s);
@@ -176,6 +176,48 @@ function run(seed: number, p: Prof) {
   for (const i of s.insights) ins[i] = (ins[i] ?? 0) + 1;
   return { e: s.ending!, w20, m: s.maryada, desp, ins: s.insights.length, opened, deeds };
 }
+/**
+ * The beginner who reads nothing: presses the one glowing thing. Green tag: buy. Gold tag: sell. Otherwise follow
+ * the arrow, and work when already there. `pick` is the side taken at crossroads.
+ */
+function follow(seed: number, pick?: Path) {
+  const s = E.createGame(seed);
+  const r = { rng: seed * 7 + 13 } as E.SimState;
+  const reached: number[] = [];
+  let w20 = 0;
+  const D = (c: E.Command) => {
+    const ev = E.dispatch(s, c);
+    for (let l = 2; l <= s.level; l++) reached[l] ??= s.day;
+    return ev[0]?.t !== 'refused';
+  };
+  while (!s.ending) {
+    choose(s, E.roll(r), pick);
+    for (let l = 2; l <= s.level; l++) reached[l] ??= s.day;
+    if (s.destitute) { D({ t: 'porter' }); D({ t: 'endDay' }); continue; }
+    if (E.seatOpen(s)) { D({ t: 'acceptSeat' }); break; }
+    if (E.voyageOpen(s) && pick !== 'survivor') { D({ t: 'acceptVoyage' }); break; }
+    if (s.day === C.courtDay) w20 = E.netWorth(s);
+    const goal = guideGoal(s);
+    if (!s.watches || !goal) { D({ t: 'endDay' }); continue; }
+    if (s.level === 1) { D({ t: 'work' }); continue; }
+    for (const g of GOODS) if (E.tradeTag(s, g) === 'sell') D({ t: 'sell', good: g, qty: 999 });
+    for (const g of [...GOODS].reverse()) if (E.tradeTag(s, g) === 'buy') D({ t: 'buy', good: g, qty: g === 'betel' ? 2 : E.maxBuy(s, g) });
+    const { at, place } = guideGoal(s) ?? goal;
+    if (at === s.at) {
+      const cart = CARTS[s.cart + 1];
+      if (place.m === 'guild_hall' && s.level > 8 && cart) { D({ t: 'upgradeCart' }); continue; }
+      if (place.m === 'hemakuta_hill' || place.m === 'guild_hall' || place.m === 'musical_hall') { if (!s.seen.includes(place.m)) { D({ t: 'visit', id: place.m }); continue; } }
+      D({ t: 'work' });
+      continue;
+    }
+    if (!D({ t: 'travel', to: route(s, at)!.first })) {
+      const g = GOODS.find((k) => s.inv[k]);
+      if (g) D({ t: 'sell', good: g, qty: 2 });
+      else D({ t: 'work' });
+    }
+  }
+  return { e: s.ending!, w20, reached, m: s.maryada };
+}
 const N = 2000,
   q = (a: number[], p: number) => a.sort((x, y) => x - y)[Math.floor(a.length * p)] ?? 0;
 const show = (k: string, p: Prof) => {
@@ -214,7 +256,7 @@ const show = (k: string, p: Prof) => {
       0.5,
     ),
     'open',
-    [0, 1, 2].map((k) => q(rs.map((r) => r.opened[k]!), 0.5)).join('/'),
+    OPENINGS.map((_, k) => q(rs.map((r) => r.opened[k]!), 0.5)).join('/'),
     'jobs',
     q(rs.map((r) => r.deeds), 0.5),
   );
@@ -223,6 +265,13 @@ const show = (k: string, p: Prof) => {
 for (const [k, p] of Object.entries(P)) {
   const i = show(k, p);
   if (k === 'casual') console.log(JSON.stringify(i));
+}
+for (const pick of ['council', 'voyage', 'shadow', 'survivor', undefined] as const) {
+  const rs = Array.from({ length: N }, (_, i) => follow(i + 1, pick));
+  const c = (e: string) => ((rs.filter((r) => r.e === e).length / N) * 100).toFixed(0).padStart(4);
+  console.log(`arrow/${pick ?? 'any'}`.padEnd(15), 'ban', c('banished'), 'chan', c('chandragiri'), 'ves', c('vesuvius'), 'cou', c('council'),
+    '| w20', [0.25, 0.5, 0.75].map((x) => q(rs.map((r) => r.w20), x)).join('/'), 'mary', q(rs.map((r) => r.m), 0.5),
+    'level on day', [2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18].map((l) => `L${l}:${q(rs.map((r) => r.reached[l] ?? 99), 0.5)}`).join(' '));
 }
 for (const [n, o] of Object.entries({
   noloan: { loan: 0 },
@@ -243,6 +292,7 @@ for (let seed = 1; seed < 400; seed++)
         s.maryada = 100;
         s.cart = 2;
         s.at = d;
+        s.level = 10;
         if (E.dispatch(s, { t: 'buy', good: g, qty: n })[0]?.t === 'refused') continue;
         E.dispatch(s, { t: 'sell', good: g, qty: n });
         tot++;

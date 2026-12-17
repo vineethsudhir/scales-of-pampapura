@@ -4,9 +4,9 @@ import { CATALOG } from './models/catalog.ts';
 import { buildModel } from './models/index.ts';
 import { PAL } from './models/palette.ts';
 import type { ModelId } from './models/types.ts';
-import { RING } from './sim/data.ts';
+import { FEATURE, OPENS_AT, RING } from './sim/data.ts';
 import type { DistrictId } from './sim/data.ts';
-import { createGame, dispatch, districtBlock, era, featureUnlocked, isGated, netWorth, portalBlock } from './sim/engine.ts';
+import { createGame, dispatch, districtBlock, era, featureUnlocked, isGated, levelChoices, netWorth, openChoices, portalBlock } from './sim/engine.ts';
 import type { Command, SimEvent, SimState } from './sim/engine.ts';
 import { AudioCue, parseAudioSettings } from './engine/audio.ts';
 import type { AudioBus } from './engine/audio.ts';
@@ -18,13 +18,14 @@ import { dailySeed, getSeedFromUrl, webPlatform } from './engine/platform.ts';
 import { PlayerController } from './engine/player.ts';
 import type { PortalEvent } from './engine/player.ts';
 import { DISTRICTS, MUSEUM_FLAGS, PORTALS } from './world/layout.ts';
+import { nextTap, stallPanel } from './world/guide.ts';
 import { buildWorld } from './world/world.ts';
 import { ENDING_TEXT } from './ui/text.ts';
 import { GameUI } from './ui/ui.ts';
 import type { ActivePanel } from './ui/ui.ts';
 import { WONDER_IDS } from './ui/wonders.ts';
 
-const SAVE_KEY = 'hampi.save.v3';
+const SAVE_KEY = 'hampi.save.v4';
 const AUDIO_KEY = 'hampi.audio.v1'; // its own key: starting or ending a run never resets volumes
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -154,7 +155,7 @@ async function runGame(mapOnly: boolean) {
   if (rawSave) {
     try {
       const parsed = JSON.parse(rawSave) as { seed?: number; state?: SimState };
-      if (parsed.state?.version === 3 && !parsed.state.ending) {
+      if (parsed.state?.version === 4 && !parsed.state.ending) {
         savedState = parsed.state;
         if (!urlSeed && parsed.seed) currentSeed = parsed.seed;
       }
@@ -196,6 +197,7 @@ async function runGame(mapOnly: boolean) {
     player.heading = Math.PI;
     cam.setMode('interior');
     ui.setPanel({ kind: 'none' }, state);
+    runCommand({ t: 'visit', id: 'guild_hall' });
   };
 
   const exitGuild = () => {
@@ -223,11 +225,13 @@ async function runGame(mapOnly: boolean) {
   const mapPill = handheldDeck?.querySelector<HTMLElement>('[data-hh="select"]');
   const syncShell = (panel: ActivePanel) => {
     if (mapPill) mapPill.hidden = !featureUnlocked(state, 'map');
+    const tap = { work: 'work', trade: 'b', sleep: 'endday', none: '' }[nextTap(state) ?? 'none'];
+    for (const el of handheldDeck?.querySelectorAll<HTMLElement>('[data-hh]') ?? []) el.classList.toggle('ht-glow', panel.kind === 'none' && el.dataset.hh === tap);
     updateOverviewCamera(false);
     audio.updateContext({
       mode: panel.kind === 'title' ? 'title' : 'play',
       district: state.at, watches: state.watches, era: era(state.day),
-      tier: grandeurTier(state.stage, netWorth(state), state.maryada), ending: state.ending,
+      tier: grandeurTier(state.level, netWorth(state), state.maryada), ending: state.ending,
       pinnedCue,
     });
   };
@@ -244,7 +248,12 @@ async function runGame(mapOnly: boolean) {
       else if (e.t === 'dayEnded') audio.bell();
       else if (e.t === 'caught' || e.t === 'defaulted' || e.t === 'refused') audio.warn();
       else if (e.t === 'moved') e.toll > 0 ? audio.stinger('gateCross') : audio.click();
-      else if (e.t === 'stageUp') audio.stinger('stageUp');
+      else if (e.t === 'chose') audio.insight();
+      else if (e.t === 'levelUp') {
+        // the court fanfare is for levels that open something or ask something; the rest get a chime
+        const big = levelChoices(e.level).length || [...Object.values(OPENS_AT), ...Object.values(FEATURE), 18, 19, 20].includes(e.level);
+        big ? audio.stinger('stageUp') : audio.insight();
+      }
       else if (e.t === 'ending') audio.stinger(e.id === 'council' || e.id === 'vesuvius' ? 'endingGood' : 'endingBad');
     }
   };
@@ -268,6 +277,12 @@ async function runGame(mapOnly: boolean) {
     }
   };
 
+  const openGate = (portalEvent: PortalEvent, fromMap?: boolean) => {
+    audio.gate();
+    ui.recordWonder('gateway_zigzag');
+    ui.setPanel({ kind: 'gate', portalEvent, fromMap }, state);
+  };
+
   const inspectNearby = () => {
     if (ui.panel.kind !== 'none') return;
     if (inGuild) {
@@ -283,7 +298,7 @@ async function runGame(mapOnly: boolean) {
     if (!near) return;
     audio.click();
     if (near.kind === 'stall') {
-      ui.setPanel({ kind: 'trade' }, state);
+      ui.setPanel({ kind: stallPanel(state) }, state);
     } else if (near.kind === 'guild') {
       enterGuild();
     } else if (near.kind === 'npc') {
@@ -291,6 +306,8 @@ async function runGame(mapOnly: boolean) {
     } else if (near.kind === 'wonder' && near.wonderId && near.place) {
       audio.insight();
       ui.recordWonder(near.wonderId);
+      const id = near.wonderId;
+      if (id === 'hemakuta_hill' || id === 'musical_hall') runCommand({ t: 'visit', id }); // a level card waits until the panel below closes
       const meta = CATALOG[near.place.m];
       cam.focusMonument(near.place.x, near.place.z, meta.h);
       ui.setPanel({ kind: 'wonder', wonderId: near.wonderId }, state);
@@ -299,14 +316,7 @@ async function runGame(mapOnly: boolean) {
         runCommand({ t: 'travel', to: near.targetDistrict }); // refusal toast, no toll modal
         return;
       }
-      audio.gate();
-      ui.setPanel(
-        {
-          kind: 'gate',
-          portalEvent: { portalIndex: near.portalIndex, portal: near.portal, targetDistrict: near.targetDistrict },
-        },
-        state,
-      );
+      openGate({ portalIndex: near.portalIndex, portal: near.portal, targetDistrict: near.targetDistrict });
     }
   };
 
@@ -318,12 +328,10 @@ async function runGame(mapOnly: boolean) {
       state = createGame(seed);
       player.teleportToDistrict(state.at);
       ui.setSeed(seed);
-      ui.resetSessionMeta(state);
+      ui.resetSessionMeta();
       cam.setMode('play');
-      ui.setPanel({ kind: 'none' }, state);
+      ui.setPanel({ kind: 'none' }, state); // opens the Level 1 card
       persist();
-      // Scripted Day 1 welcome from Gauramma Settiti
-      ui.setPanel({ kind: 'npc', npcId: 'gauramma_settiti' }, state);
     },
     onContinue() {
       if (!savedState) return;
@@ -332,7 +340,7 @@ async function runGame(mapOnly: boolean) {
       state = savedState;
       player.teleportToDistrict(state.at);
       ui.setSeed(currentSeed);
-      ui.resetSessionMeta(state);
+      ui.resetSessionMeta();
       cam.setMode('play');
       ui.setPanel(state.destitute ? { kind: 'destitute' } : { kind: 'none' }, state);
     },
@@ -363,8 +371,7 @@ async function runGame(mapOnly: boolean) {
           return (a === state.at && b === target) || (b === state.at && a === target);
         });
         if (idx >= 0) {
-          audio.gate();
-          ui.setPanel({ kind: 'gate', portalEvent: { portalIndex: idx, portal: PORTALS[idx]!, targetDistrict: target }, fromMap: true }, state);
+          openGate({ portalIndex: idx, portal: PORTALS[idx]!, targetDistrict: target }, true);
           return;
         }
       }
@@ -427,9 +434,7 @@ async function runGame(mapOnly: boolean) {
   const input = new InputController(canvas, handheldDeck, {
     onInteract() {
       if (ui.panel.kind === 'none') inspectNearby();
-      else if (ui.panel.kind === 'npc' || ui.panel.kind === 'ledger' || ui.panel.kind === 'wonder') {
-        ui.setPanel({ kind: 'none' }, state);
-      }
+      else if (['npc', 'ledger', 'wonder', 'story'].includes(ui.panel.kind)) ui.dismiss();
     },
     onSecondary() {
       if (ui.panel.kind === 'none') {
@@ -439,7 +444,7 @@ async function runGame(mapOnly: boolean) {
         if (ui.panel.kind === 'gate' && !ui.panel.fromMap) {
           player.pushBackFromPortal(ui.panel.portalEvent.portal, state.at);
         }
-        ui.setPanel({ kind: 'none' }, state);
+        ui.dismiss();
       }
     },
     onMap() {
@@ -470,7 +475,7 @@ async function runGame(mapOnly: boolean) {
         if (ui.panel.kind === 'gate' && !ui.panel.fromMap) {
           player.pushBackFromPortal(ui.panel.portalEvent.portal, state.at);
         }
-        ui.setPanel({ kind: 'none' }, state);
+        ui.dismiss();
       } else if (ui.panel.kind === 'none' && inGuild) {
         audio.click();
         exitGuild();
@@ -497,13 +502,7 @@ async function runGame(mapOnly: boolean) {
     void import('./dev/debugMenu.ts').then(({ mountDebugMenu }) => {
       mountDebugMenu({
         getState: () => state,
-        setStage: (st) => {
-          state.stage = st;
-          if (st >= 2) state.soldCount = Math.max(state.soldCount, 6);
-          syncShell(ui.panel);
-          ui.render(state, null);
-          persist();
-        },
+        showStory: () => ui.setPanel({ kind: 'story' }, state),
         teleport: (d) => {
           if (inGuild) exitGuild();
           state.at = d;
@@ -560,6 +559,7 @@ async function runGame(mapOnly: boolean) {
   // Adaptive quality monitor
   let slowAccum = 0;
   let last = performance.now();
+  let cardRead = false;
 
   const frame = (now: number) => {
     const rawMs = now - last;
@@ -580,6 +580,14 @@ async function runGame(mapOnly: boolean) {
     } else {
       slowAccum = Math.max(0, slowAccum - dt);
     }
+
+    // Walking on closes a level card, once the trader has let go of the stick or keys that were down when it opened
+    if (ui.panel.kind === 'story') {
+      const mv = input.getMoveVector();
+      const still = mv.x === 0 && mv.z === 0;
+      if (still) cardRead = true;
+      else if (cardRead && !openChoices(state).length) ui.dismiss();
+    } else cardRead = false;
 
     // Gameplay movement only when walking freely
     if (!mapOnly && ui.panel.kind === 'none' && !state.ending) {
@@ -602,7 +610,7 @@ async function runGame(mapOnly: boolean) {
           exitGuild();
         } else {
           const st = nearestGuildStation();
-          ui.tick(dt, state, st ? { kind: 'guild', label: st.label, dist: Math.hypot(player.x - st.x, player.z - st.z) } : null);
+          ui.tick(state, st ? { kind: 'guild', label: st.label, dist: Math.hypot(player.x - st.x, player.z - st.z) } : null);
         }
       } else {
         const portalEvent = player.step(dt, mv.x, mv.z, state.at);
@@ -610,9 +618,8 @@ async function runGame(mapOnly: boolean) {
           if (portalBlock(state, portalEvent.portalIndex)) {
             runCommand({ t: 'travel', to: portalEvent.targetDistrict }); // refusal toast; the bar itself stops the player
           } else if (portalEvent.portal.gate) {
-            audio.gate();
             player.pushBackFromPortal(portalEvent.portal, state.at); // however the panel is closed, stay outside
-            ui.setPanel({ kind: 'gate', portalEvent }, state);
+            openGate(portalEvent);
           } else {
             const evs = runCommand({ t: 'travel', to: portalEvent.targetDistrict });
             if (evs.some((e) => e.t === 'moved')) {
@@ -623,7 +630,7 @@ async function runGame(mapOnly: boolean) {
           }
         }
         const near = player.findNearestInteractable(state.at);
-        ui.tick(dt, state, near);
+        ui.tick(state, near);
       }
     }
 

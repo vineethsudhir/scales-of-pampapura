@@ -1,17 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { C, GOODS, MULT, RING, WORKER } from '../src/sim/data.ts';
+import { C, RING, WORKER } from '../src/sim/data.ts';
 import { createGame, dailyCost, dispatch } from '../src/sim/engine.ts';
 import type { SimState } from '../src/sim/engine.ts';
 import { PlayerController } from '../src/engine/player.ts';
 import { DISTRICTS, PORTALS } from '../src/world/layout.ts';
 import { GameUI } from '../src/ui/ui.ts';
 import type { UiCallbacks } from '../src/ui/ui.ts';
-import { EVENT_TEXT, NPC_PROFILES } from '../src/ui/text.ts';
+import { EVENT_TEXT, FALSE_RUMOUR } from '../src/ui/text.ts';
 
 const rich = (seed: number, p: Partial<SimState> = {}): SimState =>
-  Object.assign(createGame(seed), { stage: 3 as const, cash: 1e5, maryada: 100, cart: 2, loan: null }, p);
+  Object.assign(createGame(seed), { level: 10, cash: 1e5, maryada: 100, cart: 2, loan: null }, p);
 const mkUi = () => {
   const root = { innerHTML: '', addEventListener() {} };
   const cb = new Proxy({}, { get: () => () => undefined }) as unknown as UiCallbacks;
@@ -43,7 +43,7 @@ test('P0-1 Turn Back never strands the player inside a gateway', () => {
 test('P0-1 the player is pushed out before the toll dialog opens, so no way of closing it skips the toll', () => {
   assert.match(
     readFileSync('src/main.ts', 'utf8'),
-    /player\.pushBackFromPortal\(portalEvent\.portal, state\.at\);[^\n]*\n\s*ui\.setPanel\(\{ kind: 'gate', portalEvent \}, state\)/,
+    /player\.pushBackFromPortal\(portalEvent\.portal, state\.at\);[^\n]*\n\s*openGate\(portalEvent\)/,
   );
 });
 
@@ -52,10 +52,10 @@ test('P1-1 first lesson pays: 2-5 Hampi pepper sold in Krishna on Day 1 profits 
     let wins = 0;
     for (let seed = 1; seed <= 500; seed++) {
       const s = createGame(seed);
-      for (let i = 0; i < 3; i++) dispatch(s, { t: 'work' });
+      dispatch(s, { t: 'work' });
       dispatch(s, { t: 'buy', good: 'pepper', qty: 1 });
       dispatch(s, { t: 'buy', good: 'pepper', qty: qty - 1 });
-      assert.equal(s.stage, 1, 'the three shifts and two buys fit in the first day');
+      assert.equal(s.level, 3, 'one shift and two sacks open the road');
       dispatch(s, { t: 'travel', to: 'krishna_bazaar' });
       dispatch(s, { t: 'sell', good: 'pepper', qty });
       if (s.insights.includes('spatial_arbitrage')) wins++;
@@ -86,7 +86,7 @@ test('P1-3 Maryada cannot be farmed with small Hundis; meaningful interest earns
 
 test('P1-5 destitute traders employ nobody and settle no payroll', () => {
   const loan = { day: 5, principal: 900, owed: 900, dueDay: 10 };
-  const s = Object.assign(createGame(4), { stage: 2 as const, day: 10, cash: 100, maryada: 50, workers: ['porter' as const], loan });
+  const s = Object.assign(createGame(4), { level: 11, day: 10, cash: 100, maryada: 50, workers: ['porter' as const], loan });
   const ev = dispatch(s, { t: 'endDay' });
   assert.equal(s.destitute, true);
   assert.deepEqual(s.workers, []);
@@ -117,15 +117,14 @@ test('P1-2 the Ledger reports today’s news, never yesterday’s', () => {
   for (let seed = 1; seed <= 20; seed++) {
     const s = rich(seed, { cart: 0 });
     const { ui, root } = mkUi();
-    ui.resetSessionMeta(s);
     while (!s.ending) {
       const ev = dispatch(s, { t: 'endDay' });
       ui.onSimEvents(ev, s);
       if (s.ending || ui.panel.kind !== 'ledger') break;
       const n = ev.find((e) => e.t === 'news');
-      const want = n ? EVENT_TEXT[n.event]![n.happened ? 'happened' : 'falseNote'] : undefined;
+      const want = n ? (n.happened ? EVENT_TEXT[n.event]!.happened : FALSE_RUMOUR) : undefined;
       assert.equal(ui.panel.lastSummary?.news, want);
-      assert.equal(root.innerHTML.includes('Dawn crier'), Boolean(n));
+      assert.equal(root.innerHTML.includes('📣'), Boolean(n));
       n ? news++ : quiet++;
     }
   }
@@ -145,11 +144,11 @@ test('P2 guild contracts never target the district they are posted in', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const s = createGame(seed);
     assert.notEqual(s.board!.to, s.at);
-    for (const stage of [2, 3] as const) {
-      const r = rich(seed, { stage, board: null, at: RING[seed % RING.length]! });
+    for (const level of [5, 10]) {
+      const r = rich(seed, { level, board: null, at: RING[seed % RING.length]! });
       dispatch(r, { t: 'endDay' });
       assert.notEqual(r.board!.to, r.at);
-      if (stage === 2) assert.notEqual(r.board!.to, 'vitthala_bazaar');
+      if (level === 5) assert.notEqual(r.board!.to, 'vitthala_bazaar');
     }
   }
 });
@@ -167,28 +166,24 @@ test('P2 a 5-day Hundi accrues exactly 5 nights of interest', () => {
   assert.equal(s.cash, cash - cost - owed);
 });
 
-test('P1-7 + P2 UI copy: Maryada explained once it matters, no V/H notation, no ending spoilers in week one', () => {
-  const s = Object.assign(createGame(1), { stage: 1 as const });
+test('P1-7 + P2 UI copy: Maryada explained once it matters, no ending spoilers before Level 10', () => {
+  const s = Object.assign(createGame(1), { level: 3 });
   const { ui, root } = mkUi();
   ui.setPanel({ kind: 'ledger' }, s);
-  assert.doesNotMatch(root.innerHTML, /\dV \dH/);
-  assert.match(root.innerHTML, /Maryada \(Honour\)/);
-  assert.match(root.innerHTML, /Maryada is your honour/);
-  assert.doesNotMatch(root.innerHTML, /Council|Italy|Talikota/);
-  s.day = 8;
+  assert.match(root.innerHTML, /Maryada: your good name/);
+  assert.doesNotMatch(root.innerHTML, /Council|Italy|Talikota|Three doors/);
+  s.level = 11;
+  s.day = 12;
   ui.render(s, null);
-  assert.match(root.innerHTML, /Council of Eight/);
-  assert.doesNotMatch(root.innerHTML, /Italy|Talikota/);
+  assert.match(root.innerHTML, /Three doors/);
+  assert.match(root.innerHTML, /Day 20, Pan Supari · 💰\d+\/6600 · ★10\/50/);
+  s.day = 22;
+  ui.render(s, null);
+  assert.doesNotMatch(root.innerHTML, /Day 20, Pan Supari/, 'a door that has closed is gone');
   s.ending = 'chandragiri';
   ui.setPanel({ kind: 'ending' }, s);
   assert.doesNotMatch(root.innerHTML, /Reflections/, 'nothing learned, nothing to show');
   s.insights = ['spatial_arbitrage'];
   ui.render(s, null);
   assert.match(root.innerHTML, /<details class="ht-box"><summary><b>Reflections<\/b>/);
-});
-
-test('P2 every multiplier quoted by an NPC exists in MULT', () => {
-  const all = new Set(GOODS.flatMap((g) => MULT[g].map((m) => m.toFixed(2))));
-  for (const p of Object.values(NPC_PROFILES))
-    for (const [, m] of [p.hint, ...p.greetings].join(' ').matchAll(/(\d\.\d\d)×/g)) assert.ok(all.has(m!), `${p.name} quotes ${m}`);
 });

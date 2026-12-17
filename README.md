@@ -10,12 +10,13 @@ Inspired by classic handheld trading RPGs and the physical relief models at the 
 
 ## Core Ideas & Free-Market Mechanics
 
-- **One Road at a Time:**
-  - **Hampi Bazaar:** Start debt-free in one market. Work a few shifts and buy your first pepper.
-  - **Krishna Bazaar (110p worth):** Carry pepper down the road, bring cloth back. Carts after three good sales.
-  - **The upper city (260p):** Royal Centre, Moorish Quarter and Soolai. Hire help at a fixed wage against variable takings, or open a steady garland stall on Hemakuta Hill.
-  - **Vitthala (400p):** Cross the fortified **Sunka Toll Gates** to Portuguese, Italian, Persian and Ming Chinese merchants (`porcelain`, `warhorses`), and borrow on *Hundi* credit.
-  - Each road also opens by itself on Day 3, 5 and 8. What the trade teaches waits, unannounced, under *Reflections* in the Ledger.
+- **Nobody Has to Read:** A golden arrow and a beam of light lead to whatever the current level is about, `▼ BUY` and `▲ SELL!` mark good prices, and the next button to press glows. Every story card is one headline and one sentence of at most 14 words; a test counts them.
+- **Twenty Levels, Four Acts:** Each level is a short goal and a new piece of story. It ends when the goal is met, or by itself after a day or two, so nobody is ever stuck.
+  - **1–5 First Footsteps:** First coin, first sack of pepper, the road to Krishna Bazaar, then the upper city, helpers and gems.
+  - **6–12 A Rising Name:** Hemakuta Hill, the Royal Centre, guild contracts, and through the fortified **Sunka Toll Gates** to Portuguese, Italian, Persian and Ming Chinese merchants (`porcelain`, `warhorses`) and *Hundi* credit.
+  - **13–17 Fortune and Faction:** Bigger carts, bigger sums, and every faction in the city wanting your coin.
+  - **18–20 Destiny:** The Imperial Court on Day 20, the ship on Days 21–25, and the road south.
+- **Four Crossroads:** On Levels 5, 10, 14 and 17 you take a side: court, voyage, night road or open road. Each side pays or costs something at once, changes the story that follows, and never locks any of the four endings.
 - **Monuments With Something To Do:** Light a lamp, keep the temple accounts, groom the Raya's elephants, guide pilgrims around Vitthala: one or two small deeds at each, once a day, for a little coin or *Maryada*.
 - **Four Distinct Endings:**
   1. **Banished Beyond the Granite Walls:** Bankruptcy pushes you into smuggling past the customs gates until you are caught.
@@ -23,7 +24,7 @@ Inspired by classic handheld trading RPGs and the physical relief models at the 
   3. **Voyage to the Smoking Mountain:** Build enough wealth and standing to sail west with a Venetian factor toward Vesuvius.
   4. **A Seat on the Council of Eight:** Reach high net worth, spotless *Maryada* (reputation), zero debt, and zero heat by Imperial Court Day (Day 20).
 - **Vijayanagara Architecture & Civic Engineering:** Explore a North-Up Hampi Valley diorama featuring Virupaksha Gopuram, the Stone Chariot, Lotus Mahal, Elephant Stables, Mahanavami Dibba, Stepped Tank, Hiriya Canal & Stone Aqueduct, Nine-Domed Mosque, Hemakuta Hill, fortified zigzag gateways, and 15 inspectable Architectural Wonders.
-- **Procedural & Tiny (~212 KB gzipped):** Zero external 3D models, textures, fonts, or audio files. All 38 3D models are procedural Three.js geometry and all 5 adaptive Carnatic/Deccan raga themes (with ceremonial nagaswaram, bheri drums, kombu horns, gamaka bends, and stingers) are synthesized live with the Web Audio API.
+- **Procedural & Tiny (~218 KB gzipped):** Zero external 3D models, textures, fonts, or audio files. All 38 3D models are procedural Three.js geometry and all 5 adaptive Carnatic/Deccan raga themes (with ceremonial nagaswaram, bheri drums, kombu horns, gamaka bends, and stingers) are synthesized live with the Web Audio API.
 - **Desktop + Mobile Handheld PWA:** Plays with keyboard/mouse on desktop or a GameBoy-style bottom touch deck on mobile, and caches itself completely for **100% offline play** via Service Worker.
 
 ---

@@ -5,7 +5,7 @@ import { createGame, dispatch, netWorth } from '../src/sim/engine.ts';
 import type { SimState } from '../src/sim/engine.ts';
 
 const rich = (seed: number, p: Partial<SimState> = {}): SimState =>
-  Object.assign(createGame(seed), { stage: 3 as const, cash: 1e5, maryada: 100, cart: 2, loan: null }, p);
+  Object.assign(createGame(seed), { level: 10, cash: 1e5, maryada: 100, cart: 2, loan: null }, p);
 
 test('same seed and commands give the same state; state survives JSON', () => {
   const a = createGame(9);
@@ -80,22 +80,19 @@ test('doing nothing ruins you, but never soft-locks', () => {
   assert.equal(s.ending, 'chandragiri');
   assert.ok(netWorth(s) < C.startCash);
 });
-test('progressive onboarding: starts debt-free in Hampi only, and the first road opens by working and buying', () => {
+test('progressive onboarding: starts debt-free in Hampi only, and the first road opens by one shift and two sacks', () => {
   const s = createGame(7);
-  assert.equal(s.stage, 0);
+  assert.equal(s.version, 4);
+  assert.equal(s.level, 1);
   assert.equal(s.loan, null);
   assert.deepEqual(dispatch(s, { t: 'travel', to: 'krishna_bazaar' })[0], { t: 'refused', reason: 'krishna_locked' });
-  assert.deepEqual(dispatch(s, { t: 'borrow', amount: 50 })[0], { t: 'refused', reason: 'stage_locked' });
-  const wEv = dispatch(s, { t: 'work' });
-  assert.equal(wEv[0]?.t, 'insight');
-  assert.equal(s.insights.includes('time_for_money'), true);
+  assert.deepEqual(dispatch(s, { t: 'borrow', amount: 50 })[0], { t: 'refused', reason: 'level_locked' });
+  assert.deepEqual(dispatch(s, { t: 'work' }), [{ t: 'insight', id: 'time_for_money' }, { t: 'worked', wage: C.workWage }, { t: 'levelUp', level: 2 }]);
   dispatch(s, { t: 'buy', good: 'pepper', qty: 1 });
-  dispatch(s, { t: 'work' });
-  dispatch(s, { t: 'buy', good: 'pepper', qty: 1 });
-  assert.equal(s.stage, 0, 'one shift short');
-  assert.deepEqual(dispatch(s, { t: 'work' }).at(-1), { t: 'stageUp', stage: 1 });
+  assert.equal(s.level, 2, 'one sack short');
+  assert.deepEqual(dispatch(s, { t: 'buy', good: 'pepper', qty: 1 }).at(-1), { t: 'levelUp', level: 3 });
   // Hiring and credit still wait
-  assert.deepEqual(dispatch(s, { t: 'hire', worker: 'porter' }), [{ t: 'refused', reason: 'stage_locked' }]);
-  assert.deepEqual(dispatch(s, { t: 'borrow', amount: 50 }), [{ t: 'refused', reason: 'stage_locked' }]);
+  assert.deepEqual(dispatch(s, { t: 'hire', worker: 'porter' }), [{ t: 'refused', reason: 'level_locked' }]);
+  assert.deepEqual(dispatch(s, { t: 'borrow', amount: 50 }), [{ t: 'refused', reason: 'level_locked' }]);
   assert.equal(dispatch(s, { t: 'travel', to: 'krishna_bazaar' })[0]?.t, 'moved');
 });

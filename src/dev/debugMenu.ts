@@ -1,12 +1,12 @@
-import { RING } from '../sim/data.ts';
-import type { DistrictId, Stage } from '../sim/data.ts';
+import { C, CHOICES, LEVELS, RING } from '../sim/data.ts';
+import type { DistrictId } from '../sim/data.ts';
 import type { Ending, SimState } from '../sim/engine.ts';
 import { TRACK_LIST } from '../engine/music.ts';
 import type { Cue, StingerId } from '../engine/music.ts';
 
 export interface DebugBridge {
   getState(): SimState;
-  setStage(stage: Stage): void;
+  showStory(): void;
   teleport(district: DistrictId): void;
   enterGuild(): void;
   mutate(fn: (s: SimState) => void): void;
@@ -18,6 +18,15 @@ export interface DebugBridge {
 }
 
 const MARKER = '__PAMPAPURA_DEV_DEBUG__';
+
+/** Puts a run at the start of a level, on a day the calendar allows, with that level's crossroads still open. */
+export function jumpToLevel(s: SimState, level: number) {
+  const first: Record<number, number> = { 18: C.courtDay, 19: C.voyageFrom, 20: C.voyageTo + 1 };
+  s.level = level;
+  s.day = first[level] ?? Math.min(s.day, LEVELS[level - 1]!.byDay - 1);
+  s.watches = C.watches;
+  s.choices = s.choices.filter((id) => CHOICES[id].level < level);
+}
 
 /** Dev-only testing overlay. Tree-shaken completely out of production builds via import.meta.env.DEV. */
 export function mountDebugMenu(api: DebugBridge) {
@@ -42,11 +51,11 @@ export function mountDebugMenu(api: DebugBridge) {
           <button data-d="toggle" style="${btnStyle}">Hide [~]</button>
         </div>
         <div style="font-size:11px;opacity:0.85;margin-bottom:6px;">
-          Stage ${s.stage} · Day ${s.day} · ${s.at} · ${s.cash}p · M${s.maryada} · W${s.watches}
+          Level ${s.level} · Day ${s.day} · ${s.at} · ${s.cash}p · M${s.maryada} · W${s.watches}
         </div>
-        <div style="margin-bottom:6px;"><b>Unlock Stage</b>
+        <div style="margin-bottom:6px;"><b>Jump to Level</b>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
-            ${([0, 1, 2, 3] as Stage[]).map((st) => `<button data-d="stage" data-v="${st}" style="${btnStyle}${s.stage === st ? 'background:#c4603a;' : ''}">Stage ${st}${st === 3 ? ' (All)' : ''}</button>`).join('')}
+            ${LEVELS.map((_, i) => `<button data-d="level" data-v="${i + 1}" style="${btnStyle}${s.level === i + 1 ? 'background:#c4603a;' : ''}">${i + 1}</button>`).join('')}
           </div>
         </div>
         <div style="margin-bottom:6px;"><b>Teleport</b>
@@ -96,7 +105,10 @@ export function mountDebugMenu(api: DebugBridge) {
     const cmd = el.dataset.d;
     const val = el.dataset.v ?? '';
     if (cmd === 'toggle') open = !open;
-    else if (cmd === 'stage') api.setStage(Number(val) as Stage);
+    else if (cmd === 'level') {
+      api.mutate((s) => jumpToLevel(s, Number(val)));
+      api.showStory();
+    }
     else if (cmd === 'tp') api.teleport(val as DistrictId);
     else if (cmd === 'guild') api.enterGuild();
     else if (cmd === 'cash') api.mutate((s) => { s.cash += Number(val); });

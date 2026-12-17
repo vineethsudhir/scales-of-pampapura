@@ -13,9 +13,9 @@
  *   node tools/qa-driver.ts --seed 1509 --persona temple_friend   (monument deeds and the hilltop stall, no city trade)
  */
 import * as E from '../src/sim/engine.ts';
-import { C, CARTS, GOALS, GOODS, RING, WORKER } from '../src/sim/data.ts';
+import { C, CARTS, CHOICES, GOODS, RING, WORKER } from '../src/sim/data.ts';
 import type { Command, SimEvent, SimState } from '../src/sim/engine.ts';
-import type { DistrictId, GoodId } from '../src/sim/data.ts';
+import type { ChoiceDef, ChoiceId, DistrictId, GoodId, Path } from '../src/sim/data.ts';
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -46,9 +46,16 @@ function stepPath(s: SimState, to: DistrictId): DistrictId {
   return RING[(i + (way(1) <= way(n - 1) ? 1 : n - 1)) % n]!;
 }
 
+/** The outcome each persona leans to when the story asks it to choose. */
+const LEANS: Record<string, Path> = { council_climber: 'council', temple_friend: 'council', italy_voyager: 'voyage', toll_smuggler: 'shadow' };
+const pick = (s: SimState, persona: string): ChoiceId | undefined => {
+  const can = E.openChoices(s).filter((id) => s.cash + (CHOICES[id] as ChoiceDef).coin >= 0);
+  return can.find((id) => CHOICES[id].path === (LEANS[persona] ?? 'survivor')) ?? can[0];
+};
+
 interface TraceEntry {
   day: number;
-  stage: number;
+  level: number;
   at: DistrictId;
   cmd: Command;
   events: SimEvent[];
@@ -74,7 +81,9 @@ function summarize(s: SimState, trace: TraceEntry[], verbose: boolean) {
         summary: {
           dayEnded: s.day,
           ending: s.ending,
-          stageReached: s.stage,
+          levelReached: s.level,
+          choices: s.choices,
+          path: E.pathOf(s),
           cash: s.cash,
           netWorth: E.netWorth(s),
           maryada: s.maryada,
@@ -85,7 +94,7 @@ function summarize(s: SimState, trace: TraceEntry[], verbose: boolean) {
           workedShifts: s.workedCount,
           goodSales: s.soldCount,
           deedsDone: trace.flatMap((t) => t.events.filter((e) => e.t === 'deed')).length,
-          stageDays: trace.flatMap((t) => t.events.filter((e) => e.t === 'stageUp').map(() => t.day)),
+          levelDays: Object.fromEntries(trace.flatMap((t) => t.events.flatMap((e) => (e.t === 'levelUp' ? [[e.level, t.day]] : [])))),
           tollsPaidCount: tollsPaid.length,
           totalTollsPanam: tollsPaid.reduce((a, e) => a + e.toll, 0),
           payrollSettlements: payrollEvents.length,
@@ -109,7 +118,7 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
     const events = E.dispatch(s, cmd);
     trace.push({
       day: s.day,
-      stage: s.stage,
+      level: s.level,
       at: s.at,
       cmd,
       events,
@@ -133,6 +142,8 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
   };
   let guard = 0;
   while (!s.ending && guard++ < 600) {
+    const choice = pick(s, persona);
+    if (choice) act({ t: 'choose', id: choice });
     if (s.destitute) {
       act({ t: persona === 'toll_smuggler' ? 'nightRun' : 'porter' });
       if (!s.ending) act({ t: 'endDay' });
@@ -146,10 +157,9 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
       continue;
     }
 
-    // Complete Stage 0 cleanly for non-pure-wage personas
-    if (s.stage === 0) {
-      const { worked = 0, bought = 0 } = GOALS[0]!.need;
-      if (s.workedCount >= worked && s.boughtCount < bought && !E.buyBlock(s, 'pepper')) act({ t: 'buy', good: 'pepper', qty: 3 });
+    // Levels 1 and 2: one shift, then the first sacks of pepper
+    if (s.level <= 2) {
+      if (s.level === 2 && !E.buyBlock(s, 'pepper')) act({ t: 'buy', good: 'pepper', qty: 3 });
       else act({ t: s.watches > 0 ? 'work' : 'endDay' });
       continue;
     }
@@ -162,7 +172,7 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
     }
 
     // Krishna only: shuttle light loads of pepper down and cloth back, and fill the day with shifts
-    if (s.stage === 1) {
+    if (s.level < 5) {
       const [sell, buy, to]: [GoodId, GoodId, DistrictId] = s.at === 'hampi_bazaar' ? ['textile', 'pepper', 'krishna_bazaar'] : ['pepper', 'textile', 'hampi_bazaar'];
       if (s.inv[sell] > 0 && E.sellPrice(s, sell) > s.avgCost[sell]) act({ t: 'sell', good: sell, qty: s.inv[sell] });
       if (s.watches > 1) { act({ t: 'work' }); continue; }
@@ -189,8 +199,8 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
     }
 
     if (persona === 'toll_smuggler') {
-      // Unlocks Stage 3 then repeatedly sneaks Night Road at Talarigatta!
-      if (s.stage === 2) {
+      // Opens Vitthala, then repeatedly sneaks Night Road at Talarigatta!
+      if (s.level < 10) {
         if (s.at === 'hampi_bazaar') {
           if (s.inv.pepper === 0) act({ t: 'buy', good: 'pepper', qty: 3 });
           if (s.watches > 0) act({ t: 'travel', to: 'krishna_bazaar' });
@@ -202,7 +212,7 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
         }
         continue;
       }
-      // Stage 3: walk to Soolai and keep sneaking across Talarigatta!
+      // Level 10: walk to Soolai and keep sneaking across Talarigatta!
       if (s.at !== 'soolai_bazaar' && s.at !== 'vitthala_bazaar') {
         if (s.watches > 0) act({ t: 'travel', to: stepPath(s, 'soolai_bazaar') });
         else act({ t: 'endDay' });
@@ -227,8 +237,8 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
       break;
     }
 
-    // Stage 2: quick local arbitrage Hampi (pepper) -> Pan Supari / Soolai + hire porter
-    if (s.stage === 2) {
+    // Levels 5 to 9: quick local arbitrage Hampi (pepper) -> Pan Supari / Soolai + hire porter
+    if (s.level < 10) {
       if (!E.hireBlock(s, 'stall_attendant') && s.cash >= WORKER.stall_attendant.hireCost + 35) act({ t: 'hire', worker: 'stall_attendant' });
       if (!E.hireBlock(s, 'porter') && s.cash >= WORKER.porter.hireCost + 35) act({ t: 'hire', worker: 'porter' });
       if (s.at === 'hampi_bazaar') {
@@ -246,7 +256,7 @@ function runPersona(seed: number, persona: string, verbose: boolean) {
       continue;
     }
 
-    // Stage 3: Full Vitthala <-> Royal Centre / Hampi international loop!
+    // Level 10 and up: full Vitthala <-> Royal Centre / Hampi international loop!
     if (s.loan && s.cash >= s.loan.owed && (s.day >= s.loan.dueDay - 1 || s.day >= 19)) act({ t: 'repay' });
     const nextCart = CARTS[s.cart + 1];
     if (nextCart && s.cash >= nextCart.price + 180) act({ t: 'upgradeCart' });
@@ -305,7 +315,7 @@ if (scriptJson) {
   for (const cmd of cmds) {
     const events = E.dispatch(s, cmd);
     trace.push({
-      day: s.day, stage: s.stage, at: s.at, cmd, events,
+      day: s.day, level: s.level, at: s.at, cmd, events,
       cash: s.cash, worth: E.netWorth(s), maryada: s.maryada, heat: s.heat, workers: s.workers.length,
     });
   }

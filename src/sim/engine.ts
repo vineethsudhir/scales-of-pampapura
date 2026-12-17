@@ -1,5 +1,5 @@
-import { C, CARTS, DEEDS, EVENTS, FEATURE, GATED_EDGES, GOALS, GOOD, GOODS, MULT, OPENS_AT, RING, WORKER } from './data.ts';
-import type { DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, Stage, WorkerId } from './data.ts';
+import { C, CARTS, CHOICES, DEEDS, EVENTS, FEATURE, GATED_EDGES, GOOD, GOODS, LEVELS, MULT, OPENS_AT, RING, WORKER } from './data.ts';
+import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, Mark, Path, Tally, WorkerId } from './data.ts';
 
 export type Ending = 'banished' | 'chandragiri' | 'vesuvius' | 'council';
 export type InsightId =
@@ -12,8 +12,16 @@ export interface WorkerReport { worker: WorkerId; revenue: number; wage: number;
 
 /** Plain JSON. No classes, no functions, no Dates: save === JSON.stringify(state). */
 export interface SimState {
-  version: 3; rng: number; day: number; watches: number; at: DistrictId;
-  stage: Stage; workedCount: number; boughtCount: number;
+  version: 4; rng: number; day: number; watches: number; at: DistrictId;
+  /** 1 to 20: the one number that opens districts, panels, goods and story. */
+  level: number;
+  /** one story choice per crossroads, oldest first */
+  choices: ChoiceId[];
+  /** districts entered and first-time deeds, see Mark */
+  seen: Mark[];
+  workedCount: number;
+  /** loads of cargo bought */
+  boughtCount: number;
   /** sales booked at a profit */
   soldCount: number;
   /** monument deeds already done today */
@@ -33,6 +41,8 @@ export type Command =
   | { t: 'buy' | 'sell'; good: GoodId; qty: number }
   | { t: 'travel'; to: DistrictId; night?: boolean }
   | { t: 'work' }
+  | { t: 'choose'; id: ChoiceId }
+  | { t: 'visit'; id: Extract<Mark, 'hemakuta_hill' | 'guild_hall' | 'musical_hall'> }
   | { t: 'deed'; id: DeedId }
   | { t: 'hire' | 'fire'; worker: WorkerId }
   | { t: 'borrow'; amount: number }
@@ -44,8 +54,8 @@ export type SimEvent =
   | { t: 'worked'; wage: number }
   | { t: 'hired' | 'fired'; worker: WorkerId }
   | { t: 'deed'; id: DeedId; coin: number; maryada: number }
-  | { t: 'unlocked'; feature: Feature }
-  | { t: 'stageUp'; stage: Stage }
+  | { t: 'chose'; id: ChoiceId }
+  | { t: 'levelUp'; level: number }
   | { t: 'traded'; side: 'buy' | 'sell'; good: GoodId; qty: number; total: number; profit: number }
   | { t: 'moved'; to: DistrictId; toll: number } | { t: 'caught'; fine: number }
   | { t: 'dayEnded'; costs: number; spoiled: Partial<Record<GoodId, number>>; payroll: WorkerReport[]; walkout: boolean }
@@ -68,8 +78,8 @@ const clampM = (v: number) => Math.max(0, Math.min(100, v));
 
 export function createGame(seed: number): SimState {
   const s: SimState = {
-    version: 3, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
-    stage: 0, workedCount: 0, boughtCount: 0, soldCount: 0, deeds: [],
+    version: 4, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
+    level: 1, choices: [], seen: ['hampi_bazaar'], workedCount: 0, boughtCount: 0, soldCount: 0, deeds: [],
     cash: C.startCash, maryada: C.startMaryada, heat: 0, cart: 0, gifts: 0, defaults: 0,
     destitute: false, traded: false,
     workers: [],
@@ -112,25 +122,85 @@ export function isGated(a: DistrictId, b: DistrictId): boolean {
   const lo = Math.min(ix(a), ix(b));
   return Math.abs(ix(a) - ix(b)) === 1 && GATED_EDGES.includes(lo);
 }
+const LOCK_AT: Record<number, DistrictLock> = { 3: 'krishna_locked', 5: 'city_locked', 10: 'vitthala_locked' };
 /** The only place that decides which districts are open. null = open. Sim, world, map and HUD all read it. */
-export const districtBlock = (s: Pick<SimState, 'stage'>, d: DistrictId): DistrictLock | null =>
-  s.stage >= OPENS_AT[d] ? null : GOALS[OPENS_AT[d] - 1]!.lock;
+export const districtBlock = (s: Pick<SimState, 'level'>, d: DistrictId): DistrictLock | null =>
+  s.level >= OPENS_AT[d] ? null : LOCK_AT[OPENS_AT[d]]!;
 /** Portal i joins RING[i] and RING[i + 1]; its bar is down while either side is closed. */
-export const portalBlock = (s: Pick<SimState, 'stage'>, i: number): DistrictLock | null =>
+export const portalBlock = (s: Pick<SimState, 'level'>, i: number): DistrictLock | null =>
   districtBlock(s, RING[i]!) ?? districtBlock(s, RING[(i + 1) % RING.length]!);
 export const tollDue = (s: SimState) => Math.ceil(C.tollFlat + cargoValue(s) * C.tollRate * (1 - s.maryada / 250));
 /** The only place that decides which panels and buttons are open. */
-export const featureUnlocked = (s: Pick<SimState, 'stage' | 'soldCount'>, f: Feature) =>
-  s.stage >= FEATURE[f][0] && s.soldCount >= FEATURE[f][1];
-export interface Goal { lock: DistrictLock; byDay: number; left: { id: 'worth' | 'worked' | 'bought' | 'sales'; have: number; need: number }[] }
-/** What still stands between the trader and the next district. null once the whole valley is open. */
-export function nextGoal(s: SimState): Goal | null {
-  const g = GOALS[s.stage];
-  if (!g) return null;
-  const have = { worth: netWorth(s), worked: s.workedCount, bought: s.boughtCount, sales: s.soldCount };
-  const left = (Object.entries(g.need) as [keyof typeof have, number][])
-    .filter(([id, need]) => have[id] < need).map(([id, need]) => ({ id, have: have[id], need }));
-  return { lock: g.lock, byDay: g.byDay, left };
+export const featureUnlocked = (s: Pick<SimState, 'level'>, f: Feature) => s.level >= FEATURE[f];
+
+export const levelChoices = (level: number) =>
+  (Object.keys(CHOICES) as ChoiceId[]).filter((id) => CHOICES[id].level === level);
+/** The crossroads the trader stands at, or [] when there is nothing to decide. */
+export function openChoices(s: Pick<SimState, 'level' | 'choices'>): ChoiceId[] {
+  const ids = levelChoices(s.level);
+  return ids.some((id) => s.choices.includes(id)) ? [] : ids;
+}
+export interface Goal { id: Tally | Mark; have: number; need: number }
+/** What would finish this level, the main way first. Empty when only a choice or the calendar can. */
+export function levelGoals(s: SimState): Goal[] {
+  const have: Record<Tally, number> = { worth: netWorth(s), worked: s.workedCount, bought: s.boughtCount, sales: s.soldCount, maryada: s.maryada };
+  return LEVELS[s.level - 1]!.any.map(([id, need = 1]) => ({ id, need, have: id in have ? have[id as Tally] : s.seen.includes(id as Mark) ? 1 : 0 }));
+}
+/** The outcome the trader's choices lean to: most often picked, the latest winning a tie. */
+export function pathOf(s: Pick<SimState, 'choices'>): Path {
+  const paths = s.choices.map((id): Path => CHOICES[id].path).reverse();
+  const n = (p: Path) => paths.filter((q) => q === p).length;
+  return paths.reduce((best, p) => (n(p) > n(best) ? p : best), paths[0] ?? 'survivor');
+}
+/** Chance of being caught on the night road. The smuggler's map shows a quieter way. */
+export const nightRisk = (s: Pick<SimState, 'heat' | 'choices'>) =>
+  Math.min(0.8, (s.choices.includes('nightmap') ? C.nightMap : C.nightBase) + C.nightHeat * s.heat);
+/** What a glance at the stall should say: held at a profit, or well below what the city pays on average. */
+export function tradeTag(s: SimState, g: GoodId): 'buy' | 'sell' | null {
+  if (s.inv[g] > 0 && sellPrice(s, g) - s.avgCost[g] >= 0.5) return 'sell';
+  const block = buyBlock(s, g);
+  return (block === null || block === 'cash' || block === 'capacity') && buyPrice(s, g) <= GOOD[g].base * 0.92 ? 'buy' : null;
+}
+/** The most the Max button buys. In Vitthala it leaves the toll home, so a first big load is never stranded. */
+export function maxBuy(s: SimState, g: GoodId): number {
+  const t: SimState = JSON.parse(JSON.stringify(s));
+  let n = 0;
+  while (dispatch(t, { t: 'buy', good: g, qty: 1 })[0]?.t === 'traded' && (s.at !== 'vitthala_bazaar' || t.cash >= tollDue(t))) n++;
+  return n;
+}
+/** Hops to each open district, walking only through open ones. The first step is RING[first]. */
+export function route(s: Pick<SimState, 'level' | 'at'>, to: DistrictId): { first: DistrictId; hops: number } | null {
+  const n = RING.length, from = ix(s.at);
+  const way = (step: number) => {
+    for (let k = 1; k < n; k++) {
+      const d = RING[(from + k * step) % n]!;
+      if (districtBlock(s, d)) return null;
+      if (d === to) return { first: RING[(from + step) % n]!, hops: k };
+    }
+    return null;
+  };
+  const [a, b] = [way(1), way(n - 1)];
+  return !a || (b && b.hops < a.hops) ? b : a;
+}
+/**
+ * Where a trader with no plan should walk next, from the city's usual prices only (never today's hidden ones):
+ * to the best buyer of what is in the cart, or else to the stall that starts the best nearby trade.
+ */
+export function tradeGoal(s: SimState): DistrictId {
+  const k = s.contract;
+  if (k && s.inv[k.good] >= k.qty) return k.to;
+  const open = RING.filter((d) => !districtBlock(s, d));
+  const hops = (d: DistrictId) => (d === s.at ? 0 : route(s, d)?.hops ?? 9);
+  const held = GOODS.filter((g) => s.inv[g] > 0).sort((a, b) => s.inv[b] * GOOD[b].base - s.inv[a] * GOOD[a].base)[0];
+  let best = s.at, top = -Infinity;
+  const offer = (d: DistrictId, v: number) => { if (v > top) { top = v; best = d; } };
+  if (held) for (const d of open) offer(d, GOOD[held].base * MULT[held][ix(d)]! / Math.max(1, s.avgCost[held]) - 0.06 * hops(d));
+  else for (const g of visibleGoods(s)) for (const d of open) {
+    if (s.maryada < GOOD[g].minMaryada || GOOD[g].base * MULT[g][ix(d)]! * 1.1 > s.cash || (GOOD[g].importOnly && d !== 'vitthala_bazaar')) continue;
+    if (g === 'horse' && !s.cart) continue;
+    for (const to of open) if (to !== d) offer(d, (MULT[g][ix(to)]! / MULT[g][ix(d)]! - 1.05 - GOOD[g].spoil / 2) / (0.5 + hops(d) + ringDistance(d, to)));
+  }
+  return best;
 }
 export const creditLimit = (s: SimState) =>
   !featureUnlocked(s, 'credit') || s.loan || s.defaults >= 2 ? 0 : Math.floor(Math.max(100, netWorth(s)) * (0.5 + s.maryada / 100));
@@ -140,11 +210,11 @@ export const dailyCost = (s: SimState) => C.living + CARTS[s.cart]!.upkeep + s.i
 export const workWage = (s: SimState) =>
   (s.at === 'pan_supari' || s.at === 'vitthala_bazaar' ? C.workWage + 4 : C.workWage) + CARTS[s.cart]!.workBonus;
 
-export const visibleGoods = (s: SimState): readonly GoodId[] => GOODS.filter((g) => s.stage >= GOOD[g].stage);
+export const visibleGoods = (s: SimState): readonly GoodId[] => GOODS.filter((g) => s.level >= GOOD[g].level);
 
 export function buyBlock(s: SimState, g: GoodId): string | null {
   const c = CARTS[s.cart]!;
-  if (s.stage < GOOD[g].stage) return 'stage_locked';
+  if (s.level < GOOD[g].level) return 'level_locked';
   if (GOOD[g].importOnly && s.at !== 'vitthala_bazaar') return 'vitthala_only';
   if (s.maryada < GOOD[g].minMaryada) return 'licence';
   if (s.cash < buyPrice(s, g)) return 'cash';
@@ -154,7 +224,7 @@ export function buyBlock(s: SimState, g: GoodId): string | null {
 
 export function hireBlock(s: SimState, w: WorkerId): string | null {
   const def = WORKER[w];
-  if (s.stage < def.minStage) return 'stage_locked';
+  if (s.level < def.minLevel) return 'level_locked';
   if (s.workers.includes(w)) return 'already_hired';
   if (s.maryada < def.minMaryada) return 'licence';
   if (s.cash < def.hireCost) return 'cash';
@@ -169,31 +239,34 @@ export function deedBlock(s: SimState, id: DeedId): string | null {
   return s.cash + d.coin < 0 ? 'cash' : null;
 }
 
-const clean = (s: SimState) => !s.loan && s.heat === 0;
-export const seatOpen = (s: SimState) =>
-  s.day === C.courtDay && s.at === 'pan_supari' && clean(s) && s.maryada >= C.seatMaryada && netWorth(s) >= C.seatWorth;
+/** Enough wealth and standing for each ending; the day and the place are seatOpen's and voyageOpen's business. */
+export const seatReady = (s: SimState) => !s.loan && s.heat === 0 && s.maryada >= C.seatMaryada && netWorth(s) >= C.seatWorth;
+export const voyageReady = (s: SimState) => !s.loan && s.maryada >= C.voyageMaryada && netWorth(s) >= C.voyageWorth;
+export const seatOpen = (s: SimState) => s.day === C.courtDay && s.at === 'pan_supari' && seatReady(s);
 export const voyageOpen = (s: SimState) =>
-  s.day >= C.voyageFrom && s.day <= C.voyageTo && s.at === 'vitthala_bazaar' && !s.loan &&
-  s.maryada >= C.voyageMaryada && netWorth(s) >= C.voyageWorth;
+  s.day >= C.voyageFrom && s.day <= C.voyageTo && s.at === 'vitthala_bazaar' && voyageReady(s);
 
-/** At most one stage per command, so districts always open one at a time. */
-function advance(s: SimState, soldBefore: number, out: SimEvent[]) {
-  if (s.soldCount > soldBefore) for (const f of Object.keys(FEATURE) as Feature[])
-    if (FEATURE[f][1] === s.soldCount && featureUnlocked(s, f)) out.push({ t: 'unlocked', feature: f });
-  const goal = nextGoal(s);
-  if (!goal || (goal.left.length > 0 && s.day < goal.byDay)) return;
-  s.stage = (s.stage + 1) as Stage;
-  out.push({ t: 'stageUp', stage: s.stage });
+/** One level per command by merit, so districts open one at a time; a late morning catches up with the calendar. */
+function advance(s: SimState, out: SimEvent[]) {
+  const from = s.level;
+  while (s.level < LEVELS.length) {
+    const late = s.day >= LEVELS[s.level - 1]!.byDay;
+    const goals = levelGoals(s);
+    const done = !openChoices(s).length && (goals.length ? goals.some((g) => g.have >= g.need) : levelChoices(s.level).length > 0);
+    if (!late && !(done && s.level === from)) break;
+    s.level++;
+  }
+  if (s.level > from) out.push({ t: 'levelUp', level: s.level });
 }
+const mark = (s: SimState, id: Mark) => { if (!s.seen.includes(id)) s.seen.push(id); };
 
 // ---------- the only write path ----------
 export function dispatch(s: SimState, c: Command): SimEvent[] {
   const out: SimEvent[] = [];
   const no = (reason: string) => (out.push({ t: 'refused', reason }), out);
   if (s.ending) return no('ended');
-  if (s.destitute && !['porter', 'nightRun', 'endDay', 'fire'].includes(c.t)) return no('destitute');
+  if (s.destitute && !['porter', 'nightRun', 'endDay', 'fire', 'choose', 'visit'].includes(c.t)) return no('destitute');
   const i = ix(s.at);
-  const soldBefore = s.soldCount;
   switch (c.t) {
     case 'work': {
       if (s.watches < 1) return no('no_watches');
@@ -205,12 +278,24 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
       out.push({ t: 'worked', wage });
       break;
     }
+    case 'visit':
+      mark(s, c.id);
+      break;
+    case 'choose': {
+      if (!openChoices(s).includes(c.id)) return no('choice');
+      const d: ChoiceDef = CHOICES[c.id];
+      if (s.cash + d.coin < 0) return no('cash');
+      s.cash += d.coin; s.heat = Math.max(0, s.heat + d.heat); s.choices.push(c.id);
+      gain(s, d.maryada, out);
+      out.push({ t: 'chose', id: c.id });
+      break;
+    }
     case 'deed': {
       const blk = deedBlock(s, c.id);
       if (blk) return no(blk);
       const d: DeedDef = DEEDS[c.id];
       const before = s.maryada;
-      s.cash += d.coin; s.watches -= d.watches; s.workedCount += d.watches; s.deeds.push(c.id);
+      s.cash += d.coin; s.watches -= d.watches; s.workedCount += d.watches; s.deeds.push(c.id); mark(s, 'deed');
       gain(s, d.maryada, out);
       out.push({ t: 'deed', id: c.id, coin: d.coin, maryada: s.maryada - before });
       break;
@@ -219,7 +304,7 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
       const blk = hireBlock(s, c.worker);
       if (blk) return no(blk);
       s.cash -= WORKER[c.worker].hireCost;
-      s.workers.push(c.worker);
+      s.workers.push(c.worker); mark(s, 'helper');
       out.push({ t: 'hired', worker: c.worker });
       break;
     }
@@ -239,7 +324,8 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
         s.inv[c.good]++; s.x[c.good][i]! += GOOD[c.good].impact;
       }
       if (!n) return no(buyBlock(s, c.good) ?? 'qty');
-      s.boughtCount++;
+      s.boughtCount += n;
+      if (GOOD[c.good].importOnly) mark(s, 'import');
       out.push({ t: 'traded', side: 'buy', good: c.good, qty: n, total, profit: 0 });
       break;
     }
@@ -263,19 +349,19 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
       let toll = 0;
       if (isGated(s.at, c.to)) {
         if (c.night) {
-          if (roll(s) < Math.min(0.8, 0.3 + 0.12 * s.heat)) { caught(s, out); if (s.ending) return out; } else s.heat++;
+          if (roll(s) < nightRisk(s)) { caught(s, out); if (s.ending) return out; } else s.heat++;
         } else {
           toll = tollDue(s);
           if (s.cash < toll) { if (netWorth(s) > 0) learn(s, 'liquidity_vs_solvency', out); return no('toll'); }
           s.cash -= toll;
         }
       }
-      s.watches--; s.at = c.to;
+      s.watches--; s.at = c.to; mark(s, c.to);
       out.push({ t: 'moved', to: c.to, toll });
       break;
     }
     case 'borrow': {
-      if (!featureUnlocked(s, 'credit')) return no('stage_locked');
+      if (!featureUnlocked(s, 'credit')) return no('level_locked');
       const n = Math.min(Math.floor(c.amount), creditLimit(s));
       if (n < 20) return no('credit');
       s.cash += n; s.loan = { day: s.day, principal: n, owed: n, dueDay: s.day + C.loanTerm };
@@ -287,22 +373,22 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
       settleLoan(s, out);
       break;
     case 'upgradeCart': {
-      if (!featureUnlocked(s, 'cart')) return no('stage_locked');
+      if (!featureUnlocked(s, 'cart')) return no('level_locked');
       const next = CARTS[s.cart + 1];
       if (!next) return no('max');
       if (s.cash < next.price) return no('cash');
-      s.cash -= next.price; s.cart++; out.push({ t: 'ok', what: next.id });
+      s.cash -= next.price; s.cart++; mark(s, 'helper'); out.push({ t: 'ok', what: next.id });
       break;
     }
     case 'endow': {
-      if (!featureUnlocked(s, 'endow')) return no('stage_locked');
+      if (!featureUnlocked(s, 'endow')) return no('level_locked');
       const cost = endowCost(s);
       if (s.cash < cost) return no('cash');
       s.cash -= cost; s.gifts++; gain(s, 6, out); out.push({ t: 'ok', what: 'endowed' });
       break;
     }
     case 'acceptContract':
-      if (!featureUnlocked(s, 'contracts')) return no('stage_locked');
+      if (!featureUnlocked(s, 'contracts')) return no('level_locked');
       if (!s.board || s.contract) return no('contract');
       s.contract = s.board; s.board = null; out.push({ t: 'ok', what: 'contract' });
       break;
@@ -328,7 +414,7 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
     case 'acceptVoyage': if (!voyageOpen(s)) return no('voyage'); finish(s, 'vesuvius', out); break;
     case 'endDay': endDay(s, out); break;
   }
-  if (!s.ending) advance(s, soldBefore, out);
+  if (!s.ending) advance(s, out);
   return out;
 }
 
@@ -369,9 +455,9 @@ function liquidate(s: SimState, need: number) {
   while (s.cart > 0 && s.cash < need) { s.cash += Math.floor(CARTS[s.cart]!.price * 0.5); s.cart--; }
 }
 function makeContract(s: SimState): Contract {
-  const pool = GOODS.filter((g) => s.maryada >= GOOD[g].minMaryada && (!GOOD[g].importOnly || s.stage >= 3) && (g !== 'horse' || s.cart > 0));
+  const pool = GOODS.filter((g) => s.maryada >= GOOD[g].minMaryada && (!GOOD[g].importOnly || !districtBlock(s, 'vitthala_bazaar')) && (g !== 'horse' || s.cart > 0));
   const good = pool[Math.floor(roll(s) * pool.length)] ?? 'pepper';
-  const destPool = RING.filter((d) => d !== s.at && (s.stage >= 3 || d !== 'vitthala_bazaar'));
+  const destPool = RING.filter((d) => d !== s.at && (d !== 'vitthala_bazaar' || !districtBlock(s, d)));
   const to = destPool[Math.floor(roll(s) * destPool.length)]!;
   const cart = CARTS[s.cart]!;
   const qty = good === 'horse' ? Math.max(1, cart.horses >> 1) : good === 'gem' ? Math.min(2, cart.gems)
@@ -456,7 +542,7 @@ function endDay(s: SimState, out: SimEvent[]) {
     out.push({ t: 'news', event, happened: willHappen });
     s.rumour = null;
   }
-  if (s.stage >= 2 && roll(s) < C.eventChance) {
+  if (featureUnlocked(s, 'hire') && roll(s) < C.eventChance) {
     const pool = EVENTS.filter((e) => e.eras.includes(era(s.day)));
     s.rumour = { event: pool[Math.floor(roll(s) * pool.length)]!.id, willHappen: roll(s) < C.rumourTruth };
     out.push({ t: 'rumour', event: s.rumour.event });

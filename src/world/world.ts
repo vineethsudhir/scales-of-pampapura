@@ -6,11 +6,12 @@ import { MAT } from '../models/kit.ts';
 import { PAL } from '../models/palette.ts';
 import { era } from '../sim/engine.ts';
 import type { SimState } from '../sim/engine.ts';
-import { createMarkerSprite, createPlayerRig } from './actors.ts';
+import { createGuideRig, createMarkerSprite, createPlayerRig } from './actors.ts';
 import type { PlayerRig } from './actors.ts';
 import { buildCrowds } from './crowds.ts';
 import type { CrowdRig } from './crowds.ts';
 import { buildBarricades } from './barricades.ts';
+import { arrowPoint, guidePoint } from './guide.ts';
 import { buildGuildInterior } from './guildInterior.ts';
 import type { GuildInterior } from './guildInterior.ts';
 import { PLACES } from './layout.ts';
@@ -132,6 +133,9 @@ export function buildWorld(): WorldScene {
   const player = createPlayerRig();
   scene.add(player.group);
 
+  const guide = createGuideRig();
+  exterior.add(guide.group);
+
   let insideGuild = false;
   const interiorBg = new THREE.Color(0x2a1d18);
 
@@ -181,6 +185,9 @@ export function buildWorld(): WorldScene {
       crowds.update(dt, era(state.day));
       garlands.visible = state.workers.includes('stall_attendant');
       barricades.update(dt, elapsed, state, px, pz);
+
+      const to = guidePoint(state);
+      guide.sync(to && { x: to.x, z: to.z, h: to.place ? CATALOG[to.place.m].h : 4, turn: arrowPoint(to, px, pz) }, px, pz, elapsed, dt);
 
       // Animate markers & ambient props
       for (const mk of markers) {

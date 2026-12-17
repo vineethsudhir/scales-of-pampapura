@@ -139,3 +139,56 @@ export function createMarkerSprite(kind: 'npc' | 'stall' | 'guild' | 'wonder'): 
   }
   return g;
 }
+
+export interface GuideRig {
+  group: THREE.Group;
+  /** The beacon stands at `to`, `h` high; the arrow points at `turn`, the next corner on the way. null hides both. */
+  sync(to: { x: number; z: number; h: number; turn: { x: number; z: number } } | null, px: number, pz: number, elapsed: number, dt: number): void;
+}
+
+/** The whole tutorial: a golden arrow on the ground beside the trader, and a beacon over the place it points to. */
+export function createGuideRig(): GuideRig {
+  const group = new THREE.Group();
+  group.name = 'guide';
+  const glow = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, fog: false });
+
+  const arrow = new THREE.Group();
+  arrow.name = 'guide_arrow';
+  const head = (k: number, color: number, y: number) => {
+    const shape = new THREE.Shape([[0, 1.15], [0.95, -0.15], [0.36, -0.15], [0.36, -1], [-0.36, -1], [-0.36, -0.15], [-0.95, -0.15]].map(([x, z]) => new THREE.Vector2(x! * k, z! * k)));
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), glow(color, 1));
+    m.position.y = y;
+    return m;
+  };
+  arrow.add(head(1.18, PAL.ink, 0), head(0.96, PAL.gold, 0.03));
+
+  const beacon = new THREE.Group();
+  beacon.name = 'guide_beacon';
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 16, 12, 1, true).translate(0, 8, 0), glow(PAL.gold, 0.3));
+  const pointer = new THREE.Group();
+  for (const [r, h, color] of [[1.15, 2, PAL.ink], [0.85, 1.5, PAL.gold]] as const) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 4).rotateX(Math.PI), glow(color, 1));
+    cone.renderOrder = color === PAL.gold ? 2 : 1;
+    pointer.add(cone);
+  }
+  beacon.add(shaft, pointer);
+  group.add(arrow, beacon);
+
+  let yaw = 0;
+  return {
+    group,
+    sync(to, px, pz, elapsed, dt) {
+      group.visible = to !== null;
+      if (!to) return;
+      const want = Math.atan2(to.turn.x - px, to.turn.z - pz);
+      yaw += Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)) * Math.min(1, dt * 9);
+      const reach = 2.3 + Math.sin(elapsed * 4) * 0.22;
+      arrow.visible = Math.hypot(to.x - px, to.z - pz) > 4.5; // close enough: the beacon says the rest
+      arrow.position.set(px + Math.sin(yaw) * reach, groundY(px, pz) + 0.16, pz + Math.cos(yaw) * reach);
+      arrow.rotation.y = yaw;
+      beacon.position.set(to.x, 0, to.z);
+      pointer.position.y = to.h + 2.4 + Math.sin(elapsed * 3) * 0.4;
+      pointer.rotation.y = elapsed * 1.4;
+    },
+  };
+}

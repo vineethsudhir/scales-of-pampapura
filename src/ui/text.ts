@@ -1,525 +1,312 @@
-import { DEEDS, GOALS } from '../sim/data.ts';
-import type { DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId } from '../sim/data.ts';
-import { nextGoal } from '../sim/engine.ts';
+import { CHOICES, DEEDS, FEATURE, GOOD, GOODS, OPENS_AT, RING } from '../sim/data.ts';
+import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, Path, Tally } from '../sim/data.ts';
+import { levelGoals, pathOf } from '../sim/engine.ts';
 import type { Ending, Goal, InsightId, SimState } from '../sim/engine.ts';
 
-export const ERA_INFO: Record<number, { name: string; years: string }> = {
-  1: { name: 'Before the Crown', years: '1505–1509' },
-  2: { name: 'Krishnadevaraya’s Golden Age', years: '1509–1529' },
-  3: { name: 'The Long Dusk', years: '1530–1565' },
+/**
+ * House rule (Issue #3, "people hate reading"): no string here that reaches the screen unasked is longer than
+ * MAX_WORDS. Longer history lives only inside closed folds. A test counts.
+ */
+export const MAX_WORDS = 14;
+
+export const ICON = { coin: '🪙', worth: '💰', maryada: '★', watch: '⏳', heat: '🔥', load: '🎒', day: '☀' } as const;
+export const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+/** "🪙+18 ★+1": every cost and reward in the game is written this way. */
+export const gains = (g: { coin?: number; maryada?: number; heat?: number; watches?: number }) =>
+  [g.watches && `${ICON.watch}${g.watches}`, g.coin && ICON.coin + signed(g.coin), g.maryada && ICON.maryada + signed(g.maryada), g.heat && ICON.heat + signed(g.heat)].filter(Boolean).join(' ');
+
+export const ERA_NAME: Record<number, string> = { 1: 'Before the Crown', 2: 'The Golden Age', 3: 'The Long Dusk' };
+
+export const GOOD_INFO: Record<GoodId, { icon: string; name: string; note?: string }> = {
+  betel: { icon: '🍃', name: 'Betel', note: 'wilts overnight' },
+  pepper: { icon: '⚫', name: 'Pepper' },
+  textile: { icon: '🧵', name: 'Cloth' },
+  porcelain: { icon: '🏺', name: 'Porcelain' },
+  gem: { icon: '💎', name: 'Gems' },
+  horse: { icon: '🐎', name: 'Warhorse', note: 'eats 🪙10 a day' },
 };
 
-export const WATCH_LABELS = ['Night', 'Dusk', 'Afternoon', 'Noon', 'Dawn'] as const;
-
-export const GOOD_INFO: Record<GoodId, { name: string; note: string }> = {
-  betel: { name: 'Betel & Areca', note: 'Wilts fast: sell within a day.' },
-  pepper: { name: 'Black Pepper', note: 'Keeps well. Cheap in Hampi, dearer down the road.' },
-  textile: { name: 'Calico & Chintz', note: 'Bulky. Cheapest from Krishna’s looms.' },
-  porcelain: { name: 'Ming Porcelain', note: 'Sold only in Vitthala. Nobles love it.' },
-  gem: { name: 'Vajrakarur Gems', note: 'Weighs nothing. Needs 20 Maryada.' },
-  horse: { name: 'Arabian Warhorse', note: 'Sold only in Vitthala. Eats 10p a day. Needs 30 Maryada and a cart.' },
+export const DISTRICT_NAME: Record<DistrictId, string> = {
+  hampi_bazaar: 'Hampi Bazaar', krishna_bazaar: 'Krishna Bazaar', pan_supari: 'Pan Supari & Royal Centre',
+  moorish_quarter: 'Moorish Quarter', vitthala_bazaar: 'Vitthala Bazaar', soolai_bazaar: 'Soolai Bazaar',
 };
 
-export const DISTRICT_INFO: Record<DistrictId, { name: string; barks: readonly string[] }> = {
-  hampi_bazaar: {
-    name: 'Hampi Bazaar',
-    barks: [
-      '“Hosa akki, fresh rice! Straight from the Krishna canals!”',
-      '“The Portuguese hold Goa now—watch the price of Arabian horses.”',
-      '“Mind your purse, brother—a shaved coin rang like tin at noon.”',
-      '“Virupaksha’s new tower gleams like gold in the dawn.”',
-    ],
-  },
-  krishna_bazaar: {
-    name: 'Krishna Bazaar',
-    barks: [
-      '“Open the sluice before noon or the betel wilts in the heat!”',
-      '“Fresh calico bolts from Coromandel—dyed cloth fetches twice as much!”',
-      '“Betel baskets leaving at dawn for the Royal Centre!”',
-      '“A canal is worth more than gold when the rains come late.”',
-    ],
-  },
-  pan_supari: {
-    name: 'Pan Supari & Royal Centre',
-    barks: [
-      '“Make way for the Raya’s stables! Mahanavami approaches!”',
-      '“The aqueduct feeds the Stepped Tank clear from the river.”',
-      '“Peddana recites tonight—only merchants of spotless name may attend.”',
-      '“Nobles pay a third over market for fresh betel and Ming ware!”',
-    ],
-  },
-  moorish_quarter: {
-    name: 'Moorish Quarter',
-    barks: [
-      '“North through Bhima’s Toll Gate lie the foreign factors in Vitthala!”',
-      '“Every soldier here wants Ming ware and fine Arabian remounts from beyond the gate.”',
-      '“Keep coin in your purse before marching north to Bhima’s Sunka chest.”',
-      '“Local calico sells fair here, but real fortune crosses the toll wall.”',
-    ],
-  },
-  vitthala_bazaar: {
-    name: 'Vitthala Bazaar',
-    barks: [
-      '“Eighteen horses sailed from Hormuz; fifteen reached Goa!”',
-      '“Blue-and-white Ming porcelain off the Malacca junk—only sold here!”',
-      '“The Venetian pays dear for Malabar pepper, Coromandel cloth, and gems!”',
-      '“Khwaja Behruz’s hundi is gold in Hormuz—and Sunka guards watch both gates!”',
-    ],
-  },
-  soolai_bazaar: {
-    name: 'Soolai Bazaar',
-    barks: [
-      '“Jasmine garlands and veena strings for the evening salons!”',
-      '“Breathe on the stone—glass holds your breath, diamond gives it back.”',
-      '“Hush—rumours from Raichur are moving horse prices already.”',
-      '“The Italian merchant asked after every gem broker on the row.”',
-    ],
-  },
+export const EVENT_TEXT: Record<string, { rumour: string; happened: string }> = {
+  monsoon_flood: { rumour: 'Heavy clouds over the Ghats: betel may run short.', happened: 'The Ghats flooded, and betel is dear everywhere!' },
+  malabar_convoy: { rumour: 'A hundred bullocks of pepper are climbing the western road.', happened: 'The convoy is in: pepper is cheap in Hampi and Soolai!' },
+  portuguese_galleon: { rumour: 'Sailors swear a horse ship just anchored off Bhatkal.', happened: 'Fresh warhorses landed: cheaper in Vitthala and the Moorish Quarter!' },
+  portuguese_pepper_bid: { rumour: 'Dom Gaspar means to fill a whole ship with pepper.', happened: 'Goa is bidding high for pepper in Vitthala!' },
+  deccan_skirmish: { rumour: 'War drums by the river: captains may want horses.', happened: 'A border fight! The Royal Centre pays dearly for warhorses.' },
+  royal_preemption: { rumour: 'Clerks say the Raya may fix the price of horses.', happened: 'The Raya has fixed the price of horses, and it is low.' },
+  ming_cargo_glut: { rumour: 'Crates of blue-and-white are on the road to Vitthala.', happened: 'Ming bowls are stacked to the roof in Vitthala: cheap!' },
+  golconda_find: { rumour: 'They are digging bright stones at Vajrakarur.', happened: 'A diamond strike! Gems are cheap in Soolai.' },
+  coromandel_cyclone: { rumour: 'Weavers fear a storm along the east coast.', happened: 'A cyclone sank the cloth ships: cloth is dear everywhere!' },
+  flight_to_gems: { rumour: 'Nervous nobles are quietly buying stones.', happened: 'Nobles want wealth they can carry: gems are dear everywhere!' },
 };
-
-export const EVENT_TEXT: Record<string, { title: string; rumour: string; happened: string; falseNote: string }> = {
-  monsoon_flood: {
-    title: 'Monsoon Floods on the Ghats',
-    rumour: 'Caravan scouts whisper of heavy clouds over the Ghats—betel prices could surge tomorrow.',
-    happened: 'The Ghats flooded overnight! Perishable betel leaf has spiked across every bazaar.',
-    falseNote: 'The storm broke west of the ridge. Betel carts rolled in dry—speculators got burned.',
-  },
-  malabar_convoy: {
-    title: 'Malabar Pepper Convoy',
-    rumour: 'Word at the ferry says a hundred bullocks of Malabar pepper are climbing the western road.',
-    happened: 'A massive Malabar convoy unloaded! Black pepper is dirt cheap in Hampi and Soolai.',
-    falseNote: 'The Malabar convoy was delayed by coastal customs. No cheap pepper today.',
-  },
-  portuguese_galleon: {
-    title: 'Portuguese Galleon at Bhatkal',
-    rumour: 'Sailors claim a Portuguese horse ship from Hormuz just anchored off Bhatkal.',
-    happened: 'Fresh Arabian warhorses reached Vitthala and the Moorish Quarter—horse prices dipped sharply!',
-    falseNote: 'The ship carried copper and ballast, not horses. The rumour was hollow.',
-  },
-  portuguese_pepper_bid: {
-    title: 'Portuguese Factor Pepper Bid',
-    rumour: 'Dom Gaspar de Noronha is reportedly filling a ship’s hold with pepper at Vitthala tomorrow.',
-    happened: 'Goa factors are bidding aggressively for pepper in Vitthala Bazaar!',
-    falseNote: 'The Lisbon fleet sailed early without buying. Vitthala pepper bids fizzled.',
-  },
-  deccan_skirmish: {
-    title: 'Deccan Border Skirmish',
-    rumour: 'Drums near the Tungabhadra—nayakas may urgently buy remounts at the Royal Centre.',
-    happened: 'Border skirmish north of the river! The Royal Centre is paying a premium for warhorses.',
-    falseNote: 'A false alarm at Anegundi—envoys met peacefully and cavalry demand stayed calm.',
-  },
-  royal_preemption: {
-    title: 'Royal Horse Preemption',
-    rumour: 'Clerks say the Raya’s Master of Stables may invoke first-refusal price caps on horses.',
-    happened: 'Royal Preemption decreed! The crown fixed warhorse prices lower across the capital.',
-    falseNote: 'The Raya declined to cap horse prices this watch; free bidding continues.',
-  },
-  ming_cargo_glut: {
-    title: 'Malacca Junk Unloads Ming Ware',
-    rumour: 'A Hokkien factor hints that crates of Ming blue-and-white are reaching Vitthala Bazaar.',
-    happened: 'A Malacca shipment flooded Vitthala Bazaar—Ming porcelain is at a steep bargain!',
-    falseNote: 'The Pulicat road washed out; the Ming crates never reached Pampapura.',
-  },
-  golconda_find: {
-    title: 'Vajrakarur Diamond Strike',
-    rumour: 'Assayers in Soolai whisper of a rich new parcel dug at Vajrakarur.',
-    happened: 'Fresh Vajrakarur stones hit Soolai Bazaar! Gem prices dropped for buyers with license.',
-    falseNote: 'The diggings yielded only quartz and river gravel. Gem prices held firm.',
-  },
-  coromandel_cyclone: {
-    title: 'Coromandel Coast Cyclone',
-    rumour: 'Weavers fear a cyclone along the east coast may cut off Coromandel cloth shipments.',
-    happened: 'Cyclone on the Coromandel coast! Calico and chintz prices climbed across Pampapura.',
-    falseNote: 'East-coast ships outran the gale. Cloth looms remain well supplied.',
-  },
-  flight_to_gems: {
-    title: 'Flight to Portable Wealth',
-    rumour: 'Nervous nobles are quietly trading bulky stock for portable diamonds and rubies.',
-    happened: 'Flight to safety! Nobles are bidding up gems across every bazaar in the city.',
-    falseNote: 'Court tempers cooled overnight and nobles held their coin.',
-  },
-};
+export const FALSE_RUMOUR = 'Yesterday’s whisper was only a whisper.';
 
 export interface NpcProfile {
   name: string;
   title: string;
-  quote: string;
   /** one line per era */
   greetings: readonly [string, string, string];
-  /** a practical tip, held back until the upper city opens */
-  hint: string;
   services: readonly ('trade' | 'guild' | 'hundi' | 'seat' | 'voyage')[];
 }
 
 export const NPC_PROFILES: Record<string, NpcProfile> = {
   gauramma_settiti: {
-    name: 'Akkamma Settiti',
-    title: 'Elder of the Ayyavole Scales',
-    quote: 'Coin you can borrow. Maryada you must grow, like areca, slowly.',
-    greetings: [
-      'Welcome, child! Carry a few sacks for wages, then buy some pepper; the road south opens to people who are seen working.',
-      'A new Raya is crowned. On Day 20 his court looks for a merchant of spotless name.',
-      'Pay what you owe and watch which doors stay open.',
-    ],
-    hint: 'The Guild Hall sells carts, posts contracts and records gifts.',
+    name: 'Akkamma Settiti', title: 'Elder of the Guild',
+    greetings: ['Work a little, buy a little, and follow the golden arrow, child.', 'Coin you can borrow; Maryada you must grow, slowly, like areca.', 'Pay what you owe, and watch which doors stay open.'],
     services: ['guild', 'hundi'],
   },
   devanna_saraf: {
-    name: 'Sannappa the Touchstone',
-    title: 'Saraf & Gold-Assayer of Virupaksha Street',
-    quote: 'Shaved coin chases honest gold into the strongbox—weigh first, trust second.',
-    greetings: [
-      'Buy a little at a time; each sack you take makes the next one dearer.',
-      'Keep some coin loose for tolls.',
-      'When merchants panic they sell at seventy for the hundred. Do not be one of them.',
-    ],
-    hint: 'Pepper is cheap here (0.78×), dearer in Krishna (1.06×) and dearest in Vitthala (1.38×).',
+    name: 'Sannappa the Touchstone', title: 'Gold-assayer',
+    greetings: ['Buy a little at a time: each sack makes the next one dearer.', 'Always keep some coin loose for the toll.', 'Panicked men sell at seventy for the hundred. Do not be one.'],
     services: ['trade', 'hundi'],
   },
   basavanna_kadirampura: {
-    name: 'Channappa of the Sluice',
-    title: 'Kadirampura Canal Paddy & Betel Grower',
-    quote: 'A monsoon is a gamble; a good ditch is a fortune.',
-    greetings: [
-      'Betel is cheapest right here, but a quarter of it wilts overnight.',
-      'Every noble at Pan Supari chews our betel. Bring a cart.',
-      'Good harvests fill bellies, even now.',
-    ],
-    hint: 'Betel from here (0.84×) sells well at Pan Supari (1.12×), with no toll.',
+    name: 'Channappa of the Sluice', title: 'Betel grower',
+    greetings: ['My betel is cheap, but a quarter of it wilts overnight.', 'Every noble at Pan Supari chews our betel.', 'Good harvests fill bellies, even now.'],
     services: ['trade'],
   },
   bibi_zaynab: {
-    name: 'Zubeida Bibi of the Looms',
-    title: 'Master of Cloth & Indigo',
-    quote: 'Never put the whole monsoon in one boat.',
-    greetings: [
-      'White cloth is a price; dyed cloth is a conversation. Take some back to Hampi.',
-      'Carry two goods when a rumour flies: one whisper in four is false.',
-      'War is unkind to slow, heavy goods.',
-    ],
-    hint: 'Cloth is cheapest here (0.80×), fair in the Moorish Quarter (1.05×) and dear in Vitthala (1.34×).',
+    name: 'Zubeida Bibi', title: 'Master of the looms',
+    greetings: ['Cloth is cheapest at my door; take some back to Hampi.', 'Never put the whole monsoon in one boat.', 'War is unkind to slow, heavy goods.'],
     services: ['trade'],
   },
   pattanaswami_timmanna: {
-    name: 'Pattanaswami Kempanna',
-    title: 'Warden of the Sunka Gates',
-    quote: 'The wall has one gate for honest men and no gate for the rest.',
-    greetings: [
-      'Every cart into Vitthala pays toll. An honoured name pays less.',
-      'Try the night road and you may lose your cart, your name and the city.',
-      'My guards sleep lightly these days. Keep your books clean.',
-    ],
-    hint: 'The toll is 4p plus 4.5% of your cargo, less as your Maryada grows.',
+    name: 'Pattanaswami Kempanna', title: 'Warden of the Sunka gates',
+    greetings: ['Every cart into Vitthala pays; an honoured name pays less.', 'One gate for honest men, and no gate for the rest.', 'My guards sleep lightly these days. Keep clean books.'],
     services: ['trade'],
   },
   allasani_peddana: {
-    name: 'Allasani Peddana',
-    title: 'Poet Laureate of the Bhuvana Vijayam',
-    quote: 'A king remembers who paid for the tank long after he forgets who sold the horse.',
-    greetings: [
-      'A pedlar by the Dibba! Trade fairly, and come back when the new Raya sits.',
-      'The court meets here on Day 20. Bring wealth, honour, no debt and no shadow, and I will speak your name.',
-      'The golden court has passed into poetry.',
-    ],
-    hint: 'Gifts to tanks and temples are remembered here longer than sales.',
+    name: 'Allasani Peddana', title: 'Poet of the Raya’s court',
+    greetings: ['Trade fairly, pedlar, and come back when the new Raya sits.', 'Bring wealth, honour and clean hands on Day 20; I will speak.', 'The golden court has passed into poetry.'],
     services: ['seat'],
   },
   kunjali_kozhikode: {
-    name: 'Marakkar Moideen of Calicut',
-    title: 'Malabar Spice Caravaneer',
-    quote: 'Monsoon or Portuguese, someone always gets paid for carrying the pepper.',
-    greetings: [
-      'The nobles here pay well for fresh betel and fine things.',
-      'Mahanavami runs Days 18 to 20. Everything sells a fifth dearer here!',
-      'The coast is thick with Portuguese permits. Listen before you load.',
-    ],
-    hint: 'Arrive at Pan Supari with a full cart during Mahanavami, Days 18–20.',
+    name: 'Marakkar Moideen', title: 'Spice caravaneer of Calicut',
+    greetings: ['Monsoon or Portuguese, someone always gets paid to carry pepper.', 'Days 18 to 20 are Mahanavami: everything sells dearer here!', 'The coast is thick with permits. Listen before you load.'],
     services: ['trade'],
   },
   khwaja_mir_hasan: {
-    name: 'Khwaja Behruz of Hormuz',
-    title: 'Persian Banker & Hundi Master',
-    quote: 'A paper from me is gold in Hormuz; a paper from a stranger is paper.',
-    greetings: [
-      'Peace upon your ledger. Every foreign house trades here, behind the gates.',
-      'My paper can fill your cart today; only remember that it grows at night.',
-      'Clear your debts before the court or the ship asks after you.',
-    ],
-    hint: 'Porcelain (0.74×) and horses (0.78×) bought here sell dear at Pan Supari (1.36×).',
+    name: 'Khwaja Behruz of Hormuz', title: 'Banker',
+    greetings: ['Peace upon your ledger, friend.', 'My paper fills your cart today, but it grows at night.', 'Clear your debts before the court or the ship asks.'],
     services: ['hundi', 'trade'],
   },
   lim_wei_chen: {
-    name: 'Master Tan Boon-Huat',
-    title: 'Hokkien Porcelain & Silk Factor of Malacca',
-    quote: 'Tap the bowl, not the seller—the man who cannot tell copy from treasure pays for both.',
-    greetings: [
-      'My family’s blue-and-white comes from China, and only as far as this stall.',
-      'An ox-cart of porcelain is a very good week.',
-      'Kings fall; good bowls hold their price.',
-    ],
-    hint: 'Porcelain is sold only here (0.74×) and is dearest at Pan Supari (1.36×).',
+    name: 'Master Tan Boon-Huat', title: 'Porcelain factor of Malacca',
+    greetings: ['Tap the bowl, not the seller.', 'Nobles at Pan Supari pay double for my blue-and-white.', 'Kings fall; good bowls hold their price.'],
     services: ['trade'],
   },
   nayaka_venkatarama: {
-    name: 'Dalavayi Tirumala Nayaka',
-    title: 'Master of the Royal Stables',
-    quote: 'The crown chooses first, and calls it duty.',
-    greetings: [
-      'The foreign horse dealers sit just north, past Bhima’s Gate.',
-      'Bring me sound Arabian horses and the Royal Centre will pay a fortune.',
-      'The frontier stirs. Be quick with what you own.',
-    ],
-    hint: 'Horses come through Bhima’s Gate; buy them in Vitthala and sell them in the city.',
+    name: 'Dalavayi Tirumala Nayaka', title: 'Master of the royal stables',
+    greetings: ['The horse dealers sit north, past Bhima’s Gate.', 'Bring me sound Arab horses, and the crown will pay.', 'The frontier stirs. Be quick with what you own.'],
     services: ['trade'],
   },
   ramaswamy_road_crier: {
-    name: 'Singappa the Bell-Crier',
-    title: 'Caravan Scout of the Southern Road',
-    quote: 'News travels faster than bullocks—which is why the man with the bell eats before the man with the cart.',
-    greetings: [
-      'Hear the crier! The city pays for supper; Vitthala pays for houses.',
-      'Pepper, cloth and gems go in; porcelain and horses come out!',
-      'The road south to Chandragiri stands ready, should the walls break.',
-    ],
-    hint: 'Never cross a toll gate with an empty cart.',
+    name: 'Singappa the Bell-Crier', title: 'Scout of the southern road',
+    greetings: ['The city pays for supper; Vitthala pays for houses!', 'Never cross a toll gate with an empty cart!', 'The road south stands ready, should the walls break.'],
     services: ['trade'],
   },
   duarte_vaz: {
-    name: 'Dom Gaspar de Noronha',
-    title: 'Portuguese Warhorse Factor from Goa',
-    quote: 'Eighteen horses left Hormuz. Fifteen arrived. Shall we discuss the three, or the price of the fifteen?',
-    greetings: [
-      'Amigo, warhorses are not for pedlars. Earn a name and a cart first.',
-      'Horses are cheapest here (0.78×), and the Royal Centre pays dearly (1.36×).',
-      'When the crown sets the price of horses, the bargaining is over.',
-    ],
-    hint: 'Sell horses quickly: each one eats 10p a day.',
+    name: 'Dom Gaspar de Noronha', title: 'Horse factor from Goa',
+    greetings: ['Warhorses are not for pedlars, amigo. Earn a name first.', 'Eighteen left Hormuz, fifteen arrived. Shall we discuss the fifteen?', 'When crowns set prices, the bargaining is over.'],
     services: ['trade'],
   },
   marco_aniello_ferraro: {
-    name: 'Messer Lorenzo Carafa',
-    title: 'Neapolitan & Venetian Spice Merchant',
-    quote: 'Profit is the rent the world pays a man for carrying things across it.',
-    greetings: [
-      'In Napoli we ask your name first, then we haggle! Bring me pepper.',
-      'You have an eye, amico. After the Golden Age I sail home, perhaps with a partner.',
-      'My ship waits from Day 21 to Day 25. Come and see my quiet mountain!',
-    ],
-    hint: 'He sails on Days 21–25 with one partner: honoured, wealthy and free of debt.',
+    name: 'Messer Lorenzo Carafa', title: 'Spice merchant of Venice and Naples',
+    greetings: ['First your name, amico, then we haggle!', 'You have an eye. One day I sail home, perhaps with a partner.', 'My ship waits until Day 25. Come and see my quiet mountain!'],
     services: ['voyage', 'trade'],
   },
   malla_coracle_ferryman: {
-    name: 'Honna of the Coracle',
-    title: 'Tungabhadra River Boatman',
-    quote: 'The river takes its fee from everyone; the toll collector merely keeps the ledger.',
-    greetings: [
-      'See my basket boat? Across those boulders lies Anegundi.',
-      'Everyone pays the river, and everyone pays the gate.',
-      'The northern bank has gone strangely quiet.',
-    ],
-    hint: 'One good load into Vitthala pays the toll many times over.',
+    name: 'Honna of the Coracle', title: 'River boatman',
+    greetings: ['Across those boulders lies Anegundi, older than any king.', 'The river takes its fee from everyone.', 'The northern bank has gone strangely quiet.'],
     services: ['trade'],
   },
   chinnadevi_veena: {
-    name: 'Ranganayaki of the Veena',
-    title: 'Salon Virtuoso of Soolai Bazaar',
-    quote: 'Every rumour has a price; the trick is knowing when a whisper is a trap.',
-    greetings: [
-      'Listen at dawn: three rumours in four come true.',
-      'Nobles linger here for music and gems.',
-      'When lords trade cloth for diamonds, they are packing for a long road.',
-    ],
-    hint: 'The day’s rumour is written in your Ledger.',
+    name: 'Ranganayaki of the Veena', title: 'Virtuoso of Soolai',
+    greetings: ['Listen at dawn: three whispers in four come true.', 'Nobles linger here for music and gems.', 'When lords trade cloth for diamonds, they are packing.'],
     services: ['trade'],
   },
   nagappa_assayer: {
-    name: 'Kallappa of Vajrakarur',
-    title: 'Master Diamond Grader',
-    quote: 'Breathe on it. Glass keeps your breath; a diamond gives it back.',
-    greetings: [
-      'No jeweller sells to an unknown face. Come back with 20 Maryada.',
-      'Gems are cheapest here (0.84×) and shine in Vitthala (1.32×).',
-      'Everyone runs to diamonds in the end, but you cannot eat one.',
-    ],
-    hint: 'Gems fill their own small pouch, not your cart: 1, 3 or 8 of them.',
+    name: 'Kallappa of Vajrakarur', title: 'Diamond grader',
+    greetings: ['Breathe on it: glass keeps your breath, diamond gives it back.', 'Gems are cheapest here, for anyone with ★20.', 'You cannot eat a diamond, but you can run with one.'],
     services: ['trade'],
+  },
+};
+
+// ---------- the story: twenty levels, one headline and one sentence each ----------
+
+export const PATH_INFO: Record<Path, { icon: string; name: string; epilogue: string }> = {
+  council: { icon: '👑', name: 'Court', epilogue: 'In the temple lists, a patron’s name is still read aloud.' },
+  voyage: { icon: '⛵', name: 'Voyage', epilogue: 'Somewhere in Napoli, a ledger still misspells your name.' },
+  shadow: { icon: '🌙', name: 'Shadow', epilogue: 'On the night road, they still tell stories about you.' },
+  survivor: { icon: '🐂', name: 'Open Road', epilogue: 'Your brass scales still balance, wherever you set them down.' },
+};
+
+export interface LevelText {
+  title: string;
+  /** one sentence, or one for each path the trader may be leaning to */
+  beat: string | Record<Path, string>;
+  /** the goal strip; counts are added from levelGoals() */
+  task: string;
+}
+/** LEVEL_TEXT[n - 1] is level n. Acts begin at 1, 6, 13 and 18. */
+export const LEVEL_TEXT: readonly LevelText[] = [
+  { title: 'First Coin', task: '⚒ Work a shift', beat: 'Dawn at Virupaksha: follow the golden arrow to your first honest coin.' },
+  { title: 'First Sack', task: '⚫ Buy 2 pepper', beat: 'Akkamma nods: carry pepper south, where it sells dear.' },
+  { title: 'The South Road', task: '▲ Sell for a profit', beat: 'The south bar lifts, and the whole road smells of profit.' },
+  { title: 'Canal Looms', task: 'Grow richer', beat: 'Weavers along Hiriya Canal now hail you by name.' },
+  { title: 'First Crossroads', task: 'Grow richer', beat: 'A temple priest and a street broker both want your hand.' },
+  { title: 'Hilltop Pilgrims', task: '🪔 Climb Hemakuta Hill', beat: 'Thirsty pilgrims climb Hemakuta, and nobody sells them garlands yet.' },
+  { title: 'Royal Streets', task: '🥁 Enter Pan Supari', beat: 'Drums roll from the Mahanavami Dibba: the royal city is open.' },
+  { title: 'The Guild Doors', task: '🚪 Enter the Guild Hall', beat: 'Akkamma swings the great doors wide: carts, helpers, contracts.' },
+  { title: 'Soolai Gems', task: 'Grow richer', beat: 'Ranganayaki sings of diamonds, and of those who chase them.' },
+  { title: 'Second Crossroads', task: 'Choose your friends', beat: 'A new Raya is crowned, and three strangers know your name.' },
+  { title: 'The Sunka Gate', task: '🚧 Cross into Vitthala', beat: {
+    council: 'The scribe’s seal makes Kempanna bow, then count your coin anyway.',
+    voyage: 'Lorenzo waits beyond the gate with strong wine and a long map.',
+    shadow: 'Your map marks a night road that Kempanna’s guards pretend not to see.',
+    survivor: 'Beyond Kempanna’s gate, half the world is shouting prices.',
+  } },
+  { title: 'Foreign Wares', task: '🏺 Buy porcelain or a horse', beat: 'Ming bowls, Arab horses, singing stones: the sea has come to Hampi.' },
+  { title: 'A Bigger Cart', task: 'Grow richer', beat: {
+    council: 'Temple clerks now borrow your weights as the honest measure.',
+    voyage: 'Lorenzo writes your name in his ledger: misspelt, but underlined.',
+    shadow: 'After dusk, men without names bow to you.',
+    survivor: 'Your cart now creaks louder than the temple bells.',
+  } },
+  { title: 'The Golden Age', task: 'Grow richer', beat: 'Krishnadevaraya builds canals, and every faction calls for your coin.' },
+  { title: 'The Emperor’s Eyes', task: 'Grow richer', beat: {
+    council: 'Peddana asks how your name would sit in a royal verse.',
+    voyage: 'Lorenzo taps his map where a quiet mountain overlooks a bay.',
+    shadow: 'The Raya’s spies count your carts, and come up one short.',
+    survivor: 'An old bullock-driver shows you the quiet road to Chandragiri.',
+  } },
+  { title: 'Mahanavami Fever', task: 'Grow richer', beat: 'Lamps, elephants, silver: for three days the royal city overpays.' },
+  { title: 'The Eight Seats', task: 'Grow richer', beat: 'Seven seats are filled, four roads lie open, and dawn will not wait.' },
+  { title: 'The Imperial Court', task: '👑 Pan Supari on Day 20', beat: {
+    council: 'One seat stands empty, and the whole court is looking at you.',
+    voyage: 'The court calls your name, but your eyes keep finding the river.',
+    shadow: 'Come before the throne with clean hands, or do not come.',
+    survivor: 'The drums summon every honest merchant to the throne.',
+  } },
+  { title: 'Lorenzo’s Ship', task: '⛵ Find Lorenzo by Day 25', beat: {
+    council: 'The poets have moved on, but Lorenzo’s ship has not.',
+    voyage: 'The ship is loaded, and one berth carries your misspelt name.',
+    shadow: 'A ship asks fewer questions than a guard.',
+    survivor: 'One ship leaves before the storm, and it has room.',
+  } },
+  { title: 'Twilight of Hampi', task: '🐂 Hold on until Day 28', beat: {
+    council: 'The poets have fled; only your ledgers still speak for Hampi.',
+    voyage: 'The last sail is gone, and smoke climbs over Talikota.',
+    shadow: 'No guards are left to dodge, only smoke over Talikota.',
+    survivor: 'Smoke climbs over Talikota, but your oxen already face south.',
+  } },
+];
+export const levelBeat = (s: Pick<SimState, 'level' | 'choices'>) => {
+  const { beat } = LEVEL_TEXT[s.level - 1]!;
+  return typeof beat === 'string' ? beat : beat[pathOf(s)];
+};
+
+export const CHOICE_TEXT: Record<ChoiceId, { icon: string; label: string; echo: string }> = {
+  patron: { icon: '🪔', label: 'Patron’s Oath', echo: 'Your name is chalked beside the lamp.' },
+  hustler: { icon: '🎲', label: 'Street Hustler', echo: 'The broker grins, and the guards notice.' },
+  scribe: { icon: '🪶', label: 'Scribe’s Seal', echo: 'A palace clerk learns to spell your name.' },
+  letter: { icon: '✉', label: 'Venetian Letter', echo: 'Lorenzo kisses both your cheeks.' },
+  nightmap: { icon: '🗺', label: 'Smuggler’s Map', echo: 'The night road is safer for you now.' },
+  waterworks: { icon: '💧', label: 'Sponsor a Canal', echo: 'Water reaches forty new fields.' },
+  corner: { icon: '🐪', label: 'Corner a Caravan', echo: 'Nobody else eats pepper this week.' },
+  syndicate: { icon: '⚓', label: 'Sailors’ Syndicate', echo: 'Twelve captains now drink to you.' },
+  oath: { icon: '👑', label: 'Swear to the Raya', echo: 'Your old sins are struck from the book.' },
+  berth: { icon: '⛵', label: 'Buy a Berth', echo: 'Lorenzo hangs your hammock himself.' },
+  nightking: { icon: '🌙', label: 'Rule the Night Road', echo: 'The court will not seat you now.' },
+  oxen: { icon: '🐂', label: 'Ready the Oxen', echo: 'Whatever falls, your house will travel.' },
+};
+export const choiceGains = (id: ChoiceId) => gains(CHOICES[id] as ChoiceDef);
+
+const GOAL_ICON: Record<Tally, string> = { worth: ICON.worth, maryada: ICON.maryada, worked: '', bought: '', sales: '' };
+const goalCount = (g: Goal) => (g.id in GOAL_ICON ? `${GOAL_ICON[g.id as Tally]}${Math.min(g.have, g.need)}/${g.need}` : '');
+/** "💰98/140 · ★12/18": every counted way to finish this level. */
+export const goalText = (s: SimState) => levelGoals(s).map(goalCount).filter(Boolean).join(' · ');
+
+export const LOCK_LEVEL: Record<DistrictLock, number> = {
+  krishna_locked: OPENS_AT.krishna_bazaar, city_locked: OPENS_AT.pan_supari, vitthala_locked: OPENS_AT.vitthala_bazaar,
+};
+export const isLock = (reason: string): reason is DistrictLock => reason in LOCK_LEVEL;
+export const lockText = (lock: DistrictLock) => `🔒 Level ${LOCK_LEVEL[lock]}`;
+const FEATURE_CHIP: Partial<Record<Feature, string>> = { cart: '🛒 Carts', hire: '🤝 Helpers', contracts: '📜 Contracts', credit: '🏦 Loans' };
+/** What a new level brings, as chips on its card. Derived from the sim's own tables. */
+export const levelOpens = (level: number): string[] => level === 1 ? [] : [
+  ...RING.filter((d) => OPENS_AT[d] === level).map((d) => `🔓 ${DISTRICT_NAME[d].split(' &')[0]}`),
+  ...GOODS.filter((g) => GOOD[g].level === level).map((g) => `${GOOD_INFO[g].icon} ${GOOD_INFO[g].name}`),
+  ...(Object.keys(FEATURE_CHIP) as Feature[]).filter((f) => FEATURE[f] === level).map((f) => FEATURE_CHIP[f]!),
+];
+
+export const ENDING_TEXT: Record<Ending, { badge: string; title: string; story: string; rich?: string; history: string }> = {
+  banished: {
+    badge: 'ENDING 1 OF 4 · RUIN', title: 'Beyond the Granite Walls',
+    story: 'Kempanna drops the bar behind you, and no guild knows your name.',
+    history: 'Guilds such as the Ayyavole could blacklist a trader, and Sunka toll-farmers were harsh. A ruined merchant had no safety net.',
+  },
+  chandragiri: {
+    badge: 'ENDING 2 OF 4 · EXILE', title: 'The Road South to Chandragiri',
+    story: 'You join the long column south, brass scales wrapped in your shawl.',
+    rich: 'Your oxen carry a whole household safely south to Chandragiri.',
+    history: 'After the Battle of Talikota (23 January 1565) the court left Vijayanagara for Penukonda, and later Chandragiri. In 1567 Cesare Federici found the great bazaars standing silent.',
+  },
+  vesuvius: {
+    badge: 'ENDING 3 OF 4 · THE VOYAGE', title: 'The Mountain Across the Sea',
+    story: 'You climb Lorenzo’s quiet mountain for the view, and the mountain coughs.',
+    history: 'Vesuvius buried Pompeii in AD 79 and erupted again in 1631. Between them, in September 1538, Monte Nuovo rose overnight across the Bay of Naples. In 1748 the diggers at Pompeii found no Vijayanagara gold, as far as they admitted.',
+  },
+  council: {
+    badge: 'ENDING 4 OF 4 · GLORY', title: 'The Eighth Elephant',
+    story: 'Peddana sings your fair weights, and the Raya offers the eighth seat.',
+    history: 'Krishnadevaraya’s Ashtadiggajas, the “eight elephants” of his court, were Telugu poets, Allasani Peddana among them. In the Amuktamalyada he urged kings to improve harbours and welcome foreign merchants.',
   },
 };
 
 export const INSIGHT_TEXT: Record<InsightId, { title: string; lesson: string; modern: string }> = {
-  time_for_money: {
-    title: 'Labour: Trading Time for Money',
-    lesson: 'You traded one watch of daylight for guaranteed coin. Honest wages need no capital and carry no market loss—but your income is strictly capped by the hours in a day.',
-    modern: 'salaried/hourly wages provide stability, while scaling wealth requires turning savings into productive capital.',
-  },
-  employer_risk: {
-    title: 'Hiring Labour & Employer Risk',
-    lesson: 'Your worker goes home with a guaranteed wage even when the bazaar is slow. The employer keeps the surplus on good days—and absorbs the loss on bad ones.',
-    modern: 'fixed payroll obligations create operating leverage—hiring scales revenue but can bankrupt an undercapitalized business in a downturn.',
-  },
-  spatial_arbitrage: {
-    title: 'Spatial Arbitrage',
-    lesson: 'The pepper did not change. The place did. You were paid for closing the distance and taking the risk of moving goods where they were scarcer.',
-    modern: 'global supply chains and commodity traders narrowing price gaps between regions.',
-  },
-  liquidity_vs_solvency: {
-    title: 'Liquidity vs. Solvency',
-    lesson: 'You are rich in cargo and cannot pay a toll or dinner. Wealth you cannot turn into cash today does not stop default.',
-    modern: 'profitable businesses failing from cash-flow crunches when obligations come due.',
-  },
-  leverage_spiral: {
-    title: 'Leverage & the Debt Spiral',
-    lesson: 'The Hundi grew while you slept. Borrowing multiplies both skillful arbitrage and bad timing—with zero mercy if cash runs dry.',
-    modern: 'margin debt and compounding interest amplifying both gains and bankruptcies.',
-  },
-  comparative_advantage: {
-    title: 'Opportunity Cost & Comparative Advantage',
-    lesson: 'Every load of betel is a load of silk you did not carry. The true cost of any trade is the better trade your cart gave up.',
-    modern: 'capital allocation—measuring returns against your next best alternative.',
-  },
-  monopoly_preemption: {
-    title: 'Monopoly Rent & State Preemption',
-    lesson: 'One buyer, and he owns the army. A market price is only free when another bidder is allowed to compete.',
-    modern: 'monopsony buyers and price controls distorting supply incentives.',
-  },
-  carrying_cost: {
-    title: 'Inventory Carrying Cost',
-    lesson: 'Stock is not savings. Betel rots, porcelain cracks, and warhorses eat every night while you wait for a better price.',
-    modern: 'warehousing, depreciation, and working-capital turnover in retail and logistics.',
-  },
-  asymmetric_information: {
-    title: 'Asymmetric Information',
-    lesson: 'Someone knew that ship was not coming. Ask who profited from your believing the bazaar whisper.',
-    modern: 'insider information, rumour-driven bubbles, and adverse selection in markets.',
-  },
-  social_capital: {
-    title: 'Social Capital & Reputation Collateral',
-    lesson: 'No coin bought entry to the gem guild. Kept promises did—trust lowers transaction costs and opens credit.',
-    modern: 'credit scores, brand equity, and institutional trust lowering the cost of capital.',
-  },
-};
-
-export const ENDING_TEXT: Record<
-  Ending,
-  {
-    badge: string;
-    title: string;
-    subtitle: string;
-    story: string;
-    richVariant?: string;
-    lesson: string;
-    historyNote: string;
-  }
-> = {
-  banished: {
-    badge: 'ENDING 1 OF 4 · RUIN',
-    title: 'Beyond the Granite Walls',
-    subtitle: 'Banished from Pampapura',
-    story:
-      'Pattanaswami Kempanna reads the charge before the bazaar. Akkamma Settiti lowers her brass lamp in silence. Guards escort you through the S-bend of the granite gate, and the timber bar falls behind you. Beyond the Tungabhadra, no guild accepts your word—or your coin.',
-    lesson: 'Leverage without liquidity and broken trust destroy the one asset coin cannot buy back.',
-    historyNote:
-      'What really happened: In 15th/16th-century Vijayanagara, guild blacklisting by associations like the Ayyavole and harsh enforcement by Sunka toll-farmers left bankrupt or dishonest traders with no modern safety net—making risk management a matter of survival.',
-  },
-  chandragiri: {
-    badge: 'ENDING 2 OF 4 · DECLINE',
-    title: 'The Road South to Chandragiri',
-    subtitle: 'After the Battle of Talikota (1565)',
-    story:
-      'Day 28 closes in smoke across the Tungabhadra. The capital you knew empties into quiet stone colonnades. With a single bundle and your worn brass balance, you join the long southern column through Kamalapura Gate—by way of Penukonda—toward the fortified hills of Chandragiri.',
-    richVariant:
-      'Day 28 closes in smoke across the Tungabhadra. You chose not to leave while you could, yet your well-filled carts buy oxen, guards, and safe passage south through Penukonda to Chandragiri. The stalls stand empty, but your house survives.',
-    lesson: 'Concentration risk—all of your capital lived inside one city and one political order.',
-    historyNote:
-      'What really happened: After Krishnadevaraya’s death (1529) and the catastrophic Battle of Talikota (23 January 1565), the Aravidu court evacuated Vijayanagara first to Penukonda and later to Chandragiri (c. 1590s), while Venetian traveller Cesare Federici (1567) recorded the grand bazaars standing silent.',
-  },
-  vesuvius: {
-    badge: 'ENDING 3 OF 4 · THE VOYAGE',
-    title: 'The Mountain Across the Sea',
-    subtitle: 'Naples & the Buried Ruins of Pompeii',
-    story:
-      'From Goa you round the Cape aboard a Portuguese carrack with Messer Lorenzo Carafa, arriving among the lemon terraces of the Bay of Naples. Above the vineyard hill locals call La Civita—where farmers turn up ancient painted plaster—you climb for the view and a fine antique lamp. The earth coughs. Vesuvius erupts in a towering wall of ash, claiming you, the lamp, and an immaculate letter of credit. “Chroniclers record no eruption of Vesuvius that year. The chroniclers were not standing where you were.” (Postscript, 1748: An excavator brushes ash from a gold Vijayanagara Varaha. “Strange. This is not Roman.”)',
-    lesson: 'Geographic diversification reduces local risk—but never eliminates black-swan tail risk.',
-    historyNote:
-      'What really happened: Vesuvius buried Pompeii in AD 79 and erupted catastrophically again in 1631 (Pompeii was not formally excavated until 1748). However, right in our Era III window—September 1538—the volcano Monte Nuovo erupted dramatically right across the Bay of Naples in the Campi Flegrei!',
-  },
-  council: {
-    badge: 'ENDING 4 OF 4 · PINNACLE',
-    title: 'The Eighth Elephant',
-    subtitle: 'Advisor to Emperor Krishnadevaraya',
-    story:
-      'Mahanavami drums thunder across the Royal Centre. Before the King’s Audience Hall, court poet Allasani Peddana recites verses naming your fair weights, full coffers, and endowed tanks. Emperor Krishnadevaraya gestures to the eighth seat beside his throne: “Poets hold up seven corners of the world. The empire needs someone who can count to hold the eighth.”',
-    lesson: 'Private profit reinvested into trust, fair institutions, and public goods compounds into lasting influence.',
-    historyNote:
-      'What really happened: Krishnadevaraya’s celebrated Ashtadiggajas (“Eight Elephants Supporting the Directions”) were eight renowned Telugu court poets—including Allasani Peddana and Tenali Ramakrishna—while chief minister Timmarusu led statecraft. In Amuktamalyada, Krishnadevaraya himself urged kings to improve harbours and welcome foreign merchants.',
-  },
-};
-
-export const LOCK_NAME: Record<DistrictLock, string> = {
-  krishna_locked: 'Krishna Bazaar', city_locked: 'the upper city', vitthala_locked: 'Vitthala',
-};
-const NEED: Record<Goal['left'][number]['id'], { label: string; ask: (n: number) => string }> = {
-  worth: { label: 'Worth', ask: (n) => `Reach ${n}p worth` },
-  worked: { label: 'Shifts', ask: (n) => `Work ${n} shifts` },
-  bought: { label: 'Purchases', ask: (n) => `Buy cargo ${n} times` },
-  sales: { label: 'Good sales', ask: (n) => `Make ${n} sales at a profit` },
-};
-export const progressText = (g: Goal) =>
-  g.left.map((l) => `${NEED[l.id].label} ${l.have}/${l.need}${l.id === 'worth' ? 'p' : ''}`).join(' · ');
-/** The single next thing to do about a closed district: worth first, then practice. Numbers come from GOALS. */
-export function lockAsk(s: SimState, lock: DistrictLock): string {
-  const goal = nextGoal(s);
-  const first = goal?.lock === lock ? goal.left[0] : undefined;
-  return first ? NEED[first.id].ask(first.need) : NEED.worth.ask(GOALS.find((g) => g.lock === lock)!.need.worth!);
-}
-export const isLock = (reason: string): reason is DistrictLock => reason in LOCK_NAME;
-
-export const STAGE_TEXT = [
-  '',
-  'The road to Krishna Bazaar is open! Pepper sells dearer there.',
-  'The upper city is open! You can hire help now.',
-  'Vitthala is open, and the guild will lend to you!',
-] as const;
-export const UNLOCK_TEXT: Partial<Record<Feature, string>> = {
-  cart: 'The Guild Hall will sell you a cart now.',
-  contracts: 'The Guild Hall has contracts for you now.',
+  time_for_money: { title: 'Time for Money', lesson: 'A wage is certain, but a day has only four watches.', modern: 'salaries are steady; savings put to work can grow.' },
+  employer_risk: { title: 'Employer’s Risk', lesson: 'Your worker is paid on slow days too, and you are not.', modern: 'payroll is owed whether or not customers come.' },
+  spatial_arbitrage: { title: 'Spatial Arbitrage', lesson: 'The pepper did not change; the place did.', modern: 'supply chains earn by closing gaps between places.' },
+  liquidity_vs_solvency: { title: 'Liquidity vs. Solvency', lesson: 'You are rich in cargo and cannot pay for dinner.', modern: 'profitable firms still fail when the cash runs out.' },
+  leverage_spiral: { title: 'Leverage', lesson: 'The loan grew while you slept.', modern: 'interest multiplies good luck and bad alike.' },
+  comparative_advantage: { title: 'Opportunity Cost', lesson: 'Every load of betel is a load of cloth you left behind.', modern: 'the true price of anything is the next best thing.' },
+  monopoly_preemption: { title: 'State Pre-emption', lesson: 'One buyer, and he owns the army.', modern: 'a price is only free when someone else may bid.' },
+  carrying_cost: { title: 'Carrying Cost', lesson: 'Stock is not savings: betel rots and horses eat.', modern: 'warehouses, waste and delay all cost money.' },
+  asymmetric_information: { title: 'Asymmetric Information', lesson: 'Someone knew that ship was not coming.', modern: 'ask who profits when you believe a rumour.' },
+  social_capital: { title: 'Social Capital', lesson: 'No coin opened the gem guild; kept promises did.', modern: 'a good credit record opens doors that cash cannot.' },
 };
 
 export const DEED_TEXT: Record<DeedId, string> = {
-  lamps: 'Light a lamp',
-  scribe: 'Keep the temple accounts',
-  water: 'Pay a water-carrier',
-  sluice: 'Count tolls at the sluice',
-  errand: 'Run a court errand',
-  groom: 'Groom the elephants',
-  translate: 'Interpret for travellers',
-  guide: 'Guide the pilgrims',
+  lamps: '🪔 Light a lamp', scribe: '🪶 Keep accounts', water: '💧 Pay a water-carrier', sluice: '🧮 Count tolls',
+  errand: '📜 Run an errand', groom: '🐘 Groom elephants', translate: '🗣 Interpret', guide: '🚶 Guide pilgrims',
 };
-export const signed = (n: number) => (n < 0 ? `−${-n}p` : `+${n}p`);
-export function deedLabel(id: DeedId): string {
-  const d: DeedDef = DEEDS[id];
-  return [DEED_TEXT[id], d.watches && '1 watch', signed(d.coin), d.maryada && `+${d.maryada} Maryada`].filter(Boolean).join(' · ');
-}
+export const deedLabel = (id: DeedId) => `${DEED_TEXT[id]} · ${gains(DEEDS[id] as DeedDef)}`;
 
 export const REFUSAL_TEXT: Record<string, string> = {
   ended: 'This tale is already told.',
-  destitute: 'You have nothing left. Carry loads, or risk the night road.',
-  stage_locked: 'Not yet. Keep trading.',
+  destitute: 'You have nothing left.',
+  level_locked: 'Not yet.',
   already_hired: 'Already working for you.',
   not_hired: 'They do not work for you.',
-  licence: 'They want a better name first: gems need 20 Maryada, horses 30.',
-  vitthala_only: 'Only the foreign merchants in Vitthala sell this.',
-  cash: 'Not enough coin.',
-  capacity: 'Your pack is full.',
-  stock: 'You have none to sell.',
-  not_adjacent: 'Too far. Walk there one bazaar at a time.',
-  no_watches: 'The day is over. Sleep [N].',
-  toll: 'Not enough coin for the toll.',
-  credit: 'No one will lend to you right now.',
-  max: 'There is no grander cart than yours.',
-  contract: 'Not possible right now.',
-  deed_done: 'Done for today. Come back tomorrow.',
-  deed_away: 'You must be there to do that.',
+  licence: 'They want a better name first.',
+  vitthala_only: 'Sold only in Vitthala.',
+  cash: 'Not enough 🪙.',
+  capacity: 'Your 🎒 is full.',
+  stock: 'None to sell.',
+  not_adjacent: 'Too far for one walk.',
+  no_watches: 'Day is done. Sleep [N].',
+  toll: 'Not enough 🪙 for the toll. Sell something.',
+  credit: 'No one will lend to you now.',
+  max: 'No cart is grander than yours.',
+  contract: 'Not possible now.',
+  choice: 'That road has closed.',
+  deed_done: 'Done for today.',
+  deed_away: 'You must be there.',
   porter: 'No daylight left.',
   nightRun: 'No daylight left.',
   seat: 'The court is not ready for you.',

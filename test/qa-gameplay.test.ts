@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { C, DEEDS, FEATURE, GOALS, GOODS, RING, WORKERS_LIST, WORKER } from '../src/sim/data.ts';
-import type { DeedDef, DeedId, DistrictId, Feature, Stage } from '../src/sim/data.ts';
+import { C, DEEDS, FEATURE, GOODS, RING, WORKERS_LIST, WORKER } from '../src/sim/data.ts';
+import type { DeedDef, DeedId, DistrictId, Feature } from '../src/sim/data.ts';
 import {
   createGame,
   dailyCost,
@@ -11,7 +11,6 @@ import {
   featureUnlocked,
   isGated,
   netWorth,
-  nextGoal,
   portalBlock,
   ringDistance,
   tollDue,
@@ -20,14 +19,14 @@ import {
 } from '../src/sim/engine.ts';
 import type { SimEvent, SimState } from '../src/sim/engine.ts';
 import { PlayerController } from '../src/engine/player.ts';
-import { LOCK_NAME, lockAsk, REFUSAL_TEXT, UNLOCK_TEXT } from '../src/ui/text.ts';
+import { LOCK_LEVEL, lockText, REFUSAL_TEXT } from '../src/ui/text.ts';
 import { GameUI } from '../src/ui/ui.ts';
 import type { UiCallbacks } from '../src/ui/ui.ts';
 import { WONDERS } from '../src/ui/wonders.ts';
 import { DISTRICTS, groundY, PLACES, PORTALS } from '../src/world/layout.ts';
 
 const rich = (seed: number, p: Partial<SimState> = {}): SimState =>
-  Object.assign(createGame(seed), { stage: 3 as const, cash: 1e5, maryada: 100, cart: 2, loan: null }, p);
+  Object.assign(createGame(seed), { level: 10, cash: 1e5, maryada: 100, cart: 2, loan: null }, p);
 
 const mkUi = () => {
   const root = { innerHTML: '', addEventListener() {} };
@@ -43,13 +42,13 @@ function dayEnded(ev: SimEvent[]): DayEndedEvent {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Stage 0 onboarding lock
+// 1. Level 1 onboarding lock
 // ---------------------------------------------------------------------------
 
-test('QA Stage 0: fresh game is debt-free, locked to Hampi Bazaar, starter goods only, no credit', () => {
+test('QA Level 1: fresh game is debt-free, locked to Hampi Bazaar, starter goods only, no credit', () => {
   for (const seed of [1, 7, 42]) {
     const s = createGame(seed);
-    assert.equal(s.stage, 0);
+    assert.equal(s.level, 1);
     assert.equal(s.loan, null);
     assert.equal(s.at, 'hampi_bazaar');
     assert.equal(s.day, 1);
@@ -60,96 +59,49 @@ test('QA Stage 0: fresh game is debt-free, locked to Hampi Bazaar, starter goods
       assert.deepEqual(
         dispatch(s, { t: 'travel', to: dest }),
         [{ t: 'refused', reason: districtBlock(s, dest) }],
-        `travel to ${dest} must be refused in Stage 0`,
+        `travel to ${dest} must be refused on Level 1`,
       );
     }
     assert.equal(s.at, 'hampi_bazaar');
     assert.equal(s.watches, C.watches);
 
-    // Only betel & pepper are buyable; all other goods are stage_locked
+    // Only betel & pepper are buyable; all other goods are level_locked
     assert.equal(s.cash >= 0, true);
     for (const good of ['textile', 'porcelain', 'gem', 'horse'] as const) {
       assert.deepEqual(
         dispatch(s, { t: 'buy', good, qty: 1 }),
-        [{ t: 'refused', reason: 'stage_locked' }],
-        `${good} must be stage_locked in Stage 0`,
+        [{ t: 'refused', reason: 'level_locked' }],
+        `${good} must wait on Level 1`,
       );
     }
     assert.equal(dispatch(s, { t: 'buy', good: 'betel', qty: 1 })[0]?.t, 'traded');
     assert.equal(dispatch(s, { t: 'buy', good: 'pepper', qty: 1 })[0]?.t, 'traded');
-    assert.equal(s.stage, 0, 'buying alone must not advance without working');
+    assert.equal(s.level, 1, 'buying alone must not advance without working');
 
     // Every panel command that waits says so
     for (const c of [{ t: 'borrow', amount: 50 }, { t: 'endow' }, { t: 'upgradeCart' }, { t: 'acceptContract' }] as const)
-      assert.deepEqual(dispatch(s, c), [{ t: 'refused', reason: 'stage_locked' }], c.t);
+      assert.deepEqual(dispatch(s, c), [{ t: 'refused', reason: 'level_locked' }], c.t);
     assert.equal(s.loan, null);
   }
 });
 
 // ---------------------------------------------------------------------------
-// 2. Progression (Issue #2): four stages, each with one plain goal and a day that opens it anyway
+// 2. Panels follow the level (the levels themselves are covered in levels.test.ts)
 // ---------------------------------------------------------------------------
 
-const opened = (ev: SimEvent[]) => ev.flatMap((e) => (e.t === 'stageUp' ? [e.stage] : []));
-/** A trader who meets GOALS[stage] exactly, `short` of one count, before that goal's fallback day. */
-const ready = (stage: Stage, short: Partial<Record<'worth' | 'worked' | 'bought' | 'sales', number>> = {}) => {
-  const need = { worth: 0, worked: 0, bought: 0, sales: 0, ...GOALS[stage]!.need };
-  return Object.assign(createGame(1), {
-    stage, cash: need.worth - (short.worth ?? 0), workedCount: need.worked - (short.worked ?? 0),
-    boughtCount: need.bought - (short.bought ?? 0), soldCount: need.sales - (short.sales ?? 0),
-  });
-};
-/** A command that changes neither coin nor counts. */
-const nudge = (s: SimState) => dispatch(s, { t: 'travel', to: 'krishna_bazaar' });
-
-test('QA progression: every goal opens on its exact counts, not one short, one stage at a time', () => {
-  for (const stage of [1, 2] as const) {
-    assert.deepEqual(opened(nudge(ready(stage))), [stage + 1]);
-    for (const id of Object.keys(GOALS[stage]!.need)) {
-      const s = ready(stage, { [id]: 1 });
-      assert.deepEqual(opened(nudge(s)), [], `stage ${stage} one ${id} short`);
-      assert.deepEqual(nextGoal(s)!.left.map((l) => [l.id, l.need - l.have]), [[id, 1]]);
-    }
-  }
-  // Stage 0 has nowhere to walk, so its last shift is the trigger
-  const s = ready(0, { worked: 1 });
-  assert.deepEqual(opened(dispatch(s, { t: 'work' })), [1]);
-  // A rich newcomer still meets the districts one command at a time
-  const rush = Object.assign(createGame(1), { cash: 1e4, workedCount: 9, boughtCount: 9, soldCount: 9 });
-  assert.deepEqual([1, 2, 3, 4].map(() => opened(dispatch(rush, { t: 'buy', good: 'pepper', qty: 1 }))), [[1], [2], [3], []]);
-  assert.equal(nextGoal(rush), null);
-});
-
-test('QA progression: an idle trader is let through on the fallback mornings', () => {
-  const s = createGame(11);
-  const days: number[] = [];
-  while (!s.ending) {
-    if (s.destitute) dispatch(s, { t: 'porter' });
-    if (opened(dispatch(s, { t: 'endDay' })).length) days.push(s.day);
-  }
-  assert.deepEqual(days, GOALS.map((g) => g.byDay));
-});
-
 test('QA progression: featureUnlocked is the panel table, and the sim refuses exactly what it hides', () => {
-  const want: Record<Feature, [Stage, number]> = { map: [1, 0], cart: [1, 3], hire: [2, 0], endow: [2, 0], contracts: [2, 6], credit: [3, 0] };
+  const want: Record<Feature, number> = { map: 3, cart: 4, hire: 5, endow: 5, contracts: 7, credit: 10 };
   assert.deepEqual(FEATURE, want);
   const cmd = { cart: { t: 'upgradeCart' }, hire: { t: 'hire', worker: 'stall_attendant' }, endow: { t: 'endow' }, contracts: { t: 'acceptContract' }, credit: { t: 'borrow', amount: 50 } } as const;
-  for (const stage of [0, 1, 2, 3] as const) for (const soldCount of [0, 2, 3, 5, 6]) {
-    const s = () => rich(1, { stage, soldCount, cart: 0 });
+  for (let level = 1; level <= 20; level++) {
+    const s = () => rich(1, { level, cart: 0 });
     for (const [f, c] of Object.entries(cmd) as [keyof typeof cmd, (typeof cmd)[keyof typeof cmd]][]) {
-      const open = stage >= want[f][0] && soldCount >= want[f][1];
+      const open = level >= want[f];
       assert.equal(featureUnlocked(s(), f), open);
       const first = dispatch(s(), c)[0]!;
-      assert.equal(first.t === 'refused' && first.reason === 'stage_locked', !open, `${f} at stage ${stage}, ${soldCount} sales`);
+      assert.equal(first.t === 'refused' && first.reason === 'level_locked', !open, `${f} at level ${level}`);
     }
   }
-});
-
-test('QA progression: a feature that opens on a sale is announced once, on that sale', () => {
-  const s = rich(1, { stage: 2, soldCount: 2, day: 2, cash: 0, inv: { ...createGame(1).inv, pepper: 9 } });
-  const said = Array.from({ length: 5 }, () => dispatch(s, { t: 'sell', good: 'pepper', qty: 1 }).flatMap((e) => (e.t === 'unlocked' ? [e.feature] : [])));
-  assert.deepEqual(said, [['cart'], [], [], ['contracts'], []]);
-  for (const f of said.flat()) assert.ok(UNLOCK_TEXT[f], `${f} has a toast`);
 });
 
 // ---------------------------------------------------------------------------
@@ -194,7 +146,7 @@ test('QA labour cap: pure 28-day wage worker survives without destitution yet st
 
   while (!s.ending) {
     for (let i = 0; i < C.watches; i++) {
-      assert.equal(dispatch(s, { t: 'work' }).at(-1)?.t, 'worked');
+      assert.ok(dispatch(s, { t: 'work' }).some((e) => e.t === 'worked'));
     }
     const ev = dispatch(s, { t: 'endDay' });
     assert.equal(ev.some((e) => e.t === 'destitute'), false);
@@ -219,22 +171,22 @@ test('QA labour cap: pure 28-day wage worker survives without destitution yet st
 // 4. Hiring NPC Workers & Employer Risk
 // ---------------------------------------------------------------------------
 
-test('QA hiring: every worker deducts hireCost and enforces stage, Maryada, cash, and duplicate gates', () => {
+test('QA hiring: every worker deducts hireCost and enforces level, Maryada, cash, and duplicate gates', () => {
   for (const worker of WORKERS_LIST) {
     const def = WORKER[worker];
 
     // Stage gate
-    const stageLocked = rich(1, { stage: 0 as const, cash: 1e5, maryada: 100 });
+    const stageLocked = rich(1, { level: 1, cash: 1e5, maryada: 100 });
     assert.deepEqual(
       dispatch(stageLocked, { t: 'hire', worker }),
-      [{ t: 'refused', reason: 'stage_locked' }],
-      `${worker} must be stage_locked in Stage 0`,
+      [{ t: 'refused', reason: 'level_locked' }],
+      `${worker} must wait on Level 1`,
     );
-    const early = rich(1, { stage: (def.minStage - 1) as Stage });
+    const early = rich(1, { level: def.minLevel - 1 });
     assert.deepEqual(
       dispatch(early, { t: 'hire', worker }),
-      [{ t: 'refused', reason: 'stage_locked' }],
-      `${worker} must wait for Stage ${def.minStage}`,
+      [{ t: 'refused', reason: 'level_locked' }],
+      `${worker} must wait for Level ${def.minLevel}`,
     );
 
     // Maryada licence gate
@@ -256,7 +208,7 @@ test('QA hiring: every worker deducts hireCost and enforces stage, Maryada, cash
     );
 
     // Exact boundary succeeds and deducts exactly hireCost
-    const exact = rich(1, { cash: def.hireCost, maryada: def.minMaryada });
+    const exact = rich(1, { level: 10, cash: def.hireCost, maryada: def.minMaryada });
     assert.deepEqual(dispatch(exact, { t: 'hire', worker }), [{ t: 'hired', worker }]);
     assert.equal(exact.cash, 0);
     assert.deepEqual(exact.workers, [worker]);
@@ -457,43 +409,43 @@ test('QA Sunka tolls: travelling through either Vitthala entrance charges tollDu
 // 6. Closed districts (Issue #1, part 2): one rule, visible and solid in the world
 // ---------------------------------------------------------------------------
 
-const STAGES = [0, 1, 2, 3] as const;
-const OPEN_AT: Record<DistrictId, Stage> = {
-  hampi_bazaar: 0, krishna_bazaar: 1, pan_supari: 2, moorish_quarter: 2, vitthala_bazaar: 3, soolai_bazaar: 2,
+const LEVELS_TRIED = [1, 2, 3, 4, 5, 9, 10, 20] as const;
+const OPEN_AT: Record<DistrictId, number> = {
+  hampi_bazaar: 1, krishna_bazaar: 3, pan_supari: 5, moorish_quarter: 5, vitthala_bazaar: 10, soolai_bazaar: 5,
 };
-const LOCKS = { 1: 'krishna_locked', 2: 'city_locked', 3: 'vitthala_locked' } as const;
+const LOCKS: Record<number, string> = { 3: 'krishna_locked', 5: 'city_locked', 10: 'vitthala_locked' };
 
 test('QA gating: districtBlock is the access table, and travel refuses with exactly its reason at no cost', () => {
-  for (const stage of STAGES) for (const d of RING) {
-    const want = stage >= OPEN_AT[d] ? null : LOCKS[OPEN_AT[d] as 1 | 2 | 3];
-    assert.equal(districtBlock({ stage }, d), want, `stage ${stage} ${d}`);
-    for (const at of RING.filter((x) => ringDistance(x, d) === 1 && stage >= OPEN_AT[x])) {
-      const s = rich(1, { stage, at });
+  for (const level of LEVELS_TRIED) for (const d of RING) {
+    const want = level >= OPEN_AT[d] ? null : LOCKS[OPEN_AT[d]];
+    assert.equal(districtBlock({ level }, d), want, `level ${level} ${d}`);
+    for (const at of RING.filter((x) => ringDistance(x, d) === 1 && level >= OPEN_AT[x])) {
+      const s = rich(1, { level, at });
       const before = JSON.stringify(s);
       const ev = dispatch(s, { t: 'travel', to: d });
       if (want) {
         assert.deepEqual(ev, [{ t: 'refused', reason: want }]);
         assert.equal(JSON.stringify(s), before, 'a refusal changes nothing, including the RNG');
-      } else assert.equal(ev.at(-1)?.t, 'moved');
+      } else assert.equal(ev[0]?.t, 'moved');
     }
   }
 });
 
 test('QA gating: portals open the Krishna road first, then the city roads, then the two toll gates', () => {
-  const closed = (stage: Stage) => PORTALS.flatMap((_, i) => (portalBlock({ stage }, i) ? [i] : []));
-  assert.deepEqual(closed(0), [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(closed(1), [1, 2, 3, 4, 5]);
-  assert.deepEqual(closed(2), PORTALS.flatMap((p, i) => (p.gate ? [i] : [])));
-  assert.deepEqual(closed(3), []);
+  const closed = (level: number) => PORTALS.flatMap((_, i) => (portalBlock({ level }, i) ? [i] : []));
+  assert.deepEqual(closed(2), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(closed(4), [1, 2, 3, 4, 5]);
+  assert.deepEqual(closed(9), PORTALS.flatMap((p, i) => (p.gate ? [i] : [])));
+  assert.deepEqual(closed(10), []);
 });
 
 /** Walks from a district's side of portal i straight at it for `secs`; returns reported portals and whether the line was crossed. */
-function walkInto(i: number, me: DistrictId, stage: Stage, secs: number, offset = 0) {
+function walkInto(i: number, me: DistrictId, level: number, secs: number, offset = 0) {
   const p = PORTALS[i]!;
   const spawn = DISTRICTS.find((d) => d.id === me)!.spawn;
   const side = Math.sign(p.axis === 'x' ? spawn[0] - p.x : spawn[1] - p.z);
   const c = new PlayerController(me);
-  c.portalClosed = (k) => portalBlock({ stage }, k) !== null;
+  c.portalClosed = (k) => portalBlock({ level }, k) !== null;
   if (p.axis === 'x') { c.x = p.x + side * 8; c.z = p.z + offset; } else { c.z = p.z + side * 8; c.x = p.x + offset; }
   const hits: number[] = [];
   let depth = 8;
@@ -507,74 +459,68 @@ function walkInto(i: number, me: DistrictId, stage: Stage, secs: number, offset 
 
 test('QA barricades: a closed portal is solid, refuses once per push, and never moves the trader backwards', () => {
   for (const [i, p] of PORTALS.entries()) for (const me of [RING[i]!, RING[(i + 1) % RING.length]!]) {
-    for (const stage of STAGES) {
-      if (!portalBlock({ stage }, i)) continue;
+    for (const level of LEVELS_TRIED) {
+      if (!portalBlock({ level }, i)) continue;
       for (let offset = -p.half + 0.5; offset <= p.half - 0.5; offset += 0.5) {
-        const { hits, depth } = walkInto(i, me, stage, 2.5, offset);
+        const { hits, depth } = walkInto(i, me, level, 2.5, offset);
         assert.deepEqual(hits, [i], `portal ${i} from ${me} at ${offset}: one toast in 2.5 s`);
         assert.ok(depth >= (p.gate ? 5 : 0.4), `portal ${i} from ${me} reached ${depth}`);
       }
-      assert.equal(walkInto(i, me, stage, 5.5).hits.length, 2, 'a second push after 2.8 s is answered again');
+      assert.equal(walkInto(i, me, level, 5.5).hits.length, 2, 'a second push after 2.8 s is answered again');
     }
   }
 });
 
-test('QA barricades: the same roads open the moment the stage rises', () => {
-  for (const [i, stage] of [[0, 1], [5, 2]] as const) {
-    const { hits, depth } = walkInto(i, 'hampi_bazaar', stage, 1.6);
+test('QA barricades: the same roads open the moment the level rises', () => {
+  for (const [i, level] of [[0, 3], [5, 5]] as const) {
+    const { hits, depth } = walkInto(i, 'hampi_bazaar', level, 1.6);
     assert.deepEqual(hits.slice(0, 1), [i]);
     assert.ok(depth < 0, 'the trader walks over the line');
   }
 });
 
 test('QA barricades: the guard at a closed road or gate can be spoken to, an open city road has no prompt', () => {
-  const at = (i: number, me: DistrictId, stage: Stage) => walkInto(i, me, stage, 2.5).c.findNearestInteractable(me);
-  assert.equal(at(0, 'hampi_bazaar', 0)?.portalIndex, 0);
-  assert.equal(at(5, 'hampi_bazaar', 0)?.portalIndex, 5);
+  const at = (i: number, me: DistrictId, level: number) => walkInto(i, me, level, 2.5).c.findNearestInteractable(me);
+  assert.equal(at(0, 'hampi_bazaar', 1)?.portalIndex, 0);
+  assert.equal(at(5, 'hampi_bazaar', 1)?.portalIndex, 5);
   const c = new PlayerController('hampi_bazaar');
   c.x = -36; c.z = -4;
   assert.notEqual(c.findNearestInteractable('hampi_bazaar')?.kind, 'gate');
   for (const [i, me] of [[3, 'moorish_quarter'], [4, 'soolai_bazaar']] as const) {
-    assert.equal(at(i, me, 2)?.portalIndex, i);
+    assert.equal(at(i, me, 9)?.portalIndex, i);
   }
 });
 
-test('QA gating UI: the HUD, map, gate prompt and refusal all state the same next goal and drop it once open', () => {
-  for (const stage of STAGES) {
+test('QA gating UI: map, prompt and refusal all answer a closed road with the same lock and level', () => {
+  for (const level of LEVELS_TRIED) {
     const { root, ui } = mkUi();
-    const s = Object.assign(createGame(1), { stage });
-    const goal = nextGoal(s), def = GOALS[stage];
+    const s = Object.assign(createGame(1), { level, choices: ['patron', 'scribe'] });
     ui.setPanel({ kind: 'map' }, s);
-    const map = root.innerHTML;
-    assert.equal(map.split('🔒 Closed').length - 1, RING.filter((d) => districtBlock(s, d)).length);
-    assert.equal((map.match(/data-act="fast-travel"/g) ?? []).length, [0, 1, 2, 2][stage]);
-
+    assert.equal(root.innerHTML.split('🔒').length - 1, RING.filter((d) => districtBlock(s, d)).length);
+    assert.equal((root.innerHTML.match(/data-act="fast-travel"/g) ?? []).length, level < 3 ? 0 : level < 5 ? 1 : 2);
     ui.setPanel({ kind: 'none' }, s);
     ui.render(s, { kind: 'gate', label: 'Talarigatta Toll Gate', portalIndex: 4, dist: 1 });
-    assert.equal(root.innerHTML.includes('Talarigatta Toll Gate closed'), stage < 3);
-    if (!goal || !def) { assert.doesNotMatch(map + root.innerHTML, /🔒|CLOSED|Next:/); continue; }
-    for (const html of [map, root.innerHTML]) {
-      assert.ok(html.includes(LOCK_NAME[goal.lock]) && html.includes(`Day ${goal.byDay}`));
-      for (const l of goal.left) assert.ok(html.includes(`${l.have}/${l.need}`), `${l.id} count`);
-    }
-    assert.equal(goal.left.length, Object.keys(def.need).length, 'a fresh purse meets none of it');
-    ui.onSimEvents([{ t: 'refused', reason: goal.lock }], s);
-    assert.ok(root.innerHTML.includes(`Reach ${def.need.worth}p worth to open ${LOCK_NAME[goal.lock]}.`));
-    assert.equal(lockAsk(Object.assign(s, { cash: 1e4 }), goal.lock), stage ? `Make ${def.need.sales} sales at a profit` : 'Work 3 shifts');
+    assert.ok(root.innerHTML.includes(level < 10 ? '[E] 🔒 Level 10' : '[E] Talarigatta Toll Gate'));
+  }
+  const { root, ui } = mkUi();
+  ui.setPanel({ kind: 'none' }, createGame(1));
+  for (const lock of ['krishna_locked', 'city_locked', 'vitthala_locked'] as const) {
+    ui.onSimEvents([{ t: 'refused', reason: lock }], createGame(1));
+    assert.ok(root.innerHTML.includes(`<div class="ht-toast">${lockText(lock)}</div>`));
   }
 });
 
-test('QA gating: no file outside src/sim decides access from the stage', () => {
+test('QA gating: no file outside src/sim decides access from the level', () => {
   for (const f of ['src/main.ts', 'src/ui/ui.ts', 'src/engine/player.ts', 'src/world/world.ts', 'src/world/barricades.ts']) {
     const src = readFileSync(f, 'utf8');
-    assert.doesNotMatch(src, /stage\s*(<|===?|>=?)[^\n]*(vitthala_bazaar|hampi_bazaar)|(vitthala_bazaar|hampi_bazaar)'[^\n]*stage\s*(<|===?|>=?)/, f);
+    assert.doesNotMatch(src, /level\s*(<|===?|>=?)[^\n]*(vitthala_bazaar|hampi_bazaar)|(vitthala_bazaar|hampi_bazaar)'[^\n]*level\s*(<|===?|>=?)/, f);
   }
-  assert.doesNotMatch(readFileSync('src/main.ts', 'utf8'), /state\.stage\s*(<|===?|>)/);
+  assert.doesNotMatch(readFileSync('src/main.ts', 'utf8'), /state\.level\s*(<|===?|>)/);
 });
 
 test('QA audio UI: Ledger holds both volume buttons, the HUD gains no button, and mute redraws them', () => {
   const { root, ui } = mkUi();
-  const s = rich(1);
+  const s = rich(1, { choices: ['scribe'] }); // a crossroads would hold its card open
   ui.audio = { music: 1, sfx: 3, muted: false };
   ui.setPanel({ kind: 'ledger' }, s);
   assert.match(root.innerHTML, /data-bus="music">Music ▮▯▯</);
@@ -585,7 +531,7 @@ test('QA audio UI: Ledger holds both volume buttons, the HUD gains no button, an
   ui.setPanel({ kind: 'none' }, s);
   const bar = root.innerHTML.split('ht-actionbar')[1]!;
   assert.equal(bar.split('<button').length - 1, 6);
-  assert.match(bar, /Sound: Off/);
+  assert.match(bar, /🔇/);
 });
 
 // ---------------------------------------------------------------------------
@@ -593,40 +539,33 @@ test('QA audio UI: Ledger holds both volume buttons, the HUD gains no button, an
 // ---------------------------------------------------------------------------
 
 const ECONOMICS = /capital|arbitrage|insight|reflection|labou?r|liquidity|leverage|opportunity cost|employer|modern|lesson|econom/i;
-const words = (html: string) => html.replace(/<(details|summary)[\s\S]*?<\/details>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
 
-test('QA quiet start: title, HUD and every Stage 0 panel are short, unlabelled and free of locked buttons', () => {
+test('QA quiet start: no economics label, no locked button and no hidden feature on Level 1', () => {
   const { root, ui } = mkUi();
   const s = createGame(1);
   ui.setPanel({ kind: 'title', hasSave: false, seed: 1 }, s);
-  assert.ok(words(root.innerHTML) <= 30, `title is ${words(root.innerHTML)} words`);
   assert.doesNotMatch(root.innerHTML, ECONOMICS);
-
   ui.setPanel({ kind: 'none' }, s);
+  assert.deepEqual([...root.innerHTML.matchAll(/data-act="([\w-]+)"/g)].map((m) => m[1]), ['open-story', 'open-trade', 'open-work', 'end-day', 'audio']);
   ui.onSimEvents(dispatch(s, { t: 'work' }), s); // teaches time_for_money, silently
-  assert.match(root.innerHTML, /A good shift: \+18p\./);
-  assert.ok(words(root.innerHTML) <= 50, `HUD is ${words(root.innerHTML)} words`);
-  assert.deepEqual([...root.innerHTML.matchAll(/data-act="([\w-]+)"/g)].map((m) => m[1]), ['open-trade', 'open-work', 'end-day', 'audio']);
-
-  const panels = [{ kind: 'trade' }, { kind: 'work' }, { kind: 'ledger' }, { kind: 'guild' }, { kind: 'npc', npcId: 'gauramma_settiti' }, { kind: 'wonder', wonderId: 'gopuram_virupaksha' }, { kind: 'wonder', wonderId: 'hemakuta_hill' }] as const;
-  for (const p of panels) {
+  assert.match(root.innerHTML, /ht-toast"><i class="ht-coin">🪙<\/i>\+18</);
+  for (const p of [{ kind: 'trade' }, { kind: 'work' }, { kind: 'ledger' }, { kind: 'guild' }, { kind: 'story' }, { kind: 'npc', npcId: 'gauramma_settiti' }, { kind: 'wonder', wonderId: 'gopuram_virupaksha' }, { kind: 'wonder', wonderId: 'hemakuta_hill' }] as const) {
     ui.setPanel(p, s);
     const body = root.innerHTML.slice(root.innerHTML.search(/ht-backdrop|ht-dialogue-wrap/));
     assert.doesNotMatch(body, ECONOMICS, p.kind);
     assert.doesNotMatch(body, /data-act="(hire-worker|open-guild|borrow|endow|upgrade-cart|accept-contract)"/, p.kind);
-    assert.ok(words(body) <= 75, `${p.kind} is ${words(body)} words`);
   }
 });
 
-test('QA quiet lessons: insights never toast, and wait closed in the Ledger from Stage 2', () => {
-  for (const stage of STAGES) {
+test('QA quiet lessons: insights never toast, and wait closed in the Ledger from Level 5', () => {
+  for (const level of LEVELS_TRIED) {
     const { root, ui } = mkUi();
-    const s = rich(1, { stage, insights: ['spatial_arbitrage', 'employer_risk'] });
+    const s = rich(1, { level, insights: ['spatial_arbitrage', 'employer_risk'] });
     ui.setPanel({ kind: 'none' }, s);
     ui.onSimEvents([{ t: 'insight', id: 'employer_risk' }], s);
     assert.doesNotMatch(root.innerHTML, /ht-toast/);
     ui.setPanel({ kind: 'ledger' }, s);
-    assert.equal(/<details class="ht-box"><summary><b>Reflections/.test(root.innerHTML), stage >= 2);
+    assert.equal(/<details class="ht-box"><summary><b>Reflections/.test(root.innerHTML), level >= 5);
   }
 });
 
@@ -670,7 +609,7 @@ test('QA deeds: every deed is offered by a monument standing in each of its dist
 
 test('QA stall: 90p buys exactly 12p every night in every era, no loss day, no walkout, +1 Maryada', () => {
   const def = WORKER.stall_attendant;
-  const s = Object.assign(createGame(1), { stage: 2 as const, cash: def.hireCost + 20, day: 5 });
+  const s = Object.assign(createGame(1), { level: 5, cash: def.hireCost + 20, day: 5 });
   const worth = netWorth(s);
   assert.deepEqual(dispatch(s, { t: 'hire', worker: def.id }), [{ t: 'hired', worker: def.id }]);
   assert.equal(netWorth(s), worth, 'the pitch is an asset, so opening it never sets a goal back');
@@ -713,11 +652,11 @@ test('QA stall: the hill stair climbs from the road to the terrace, where the sh
   assert.equal(c.findNearestInteractable('hampi_bazaar')?.wonderId, 'hemakuta_hill');
 
   const { root, ui } = mkUi();
-  for (const [stage, workers, want] of [[1, [], /^(?!.*stall_attendant)(?!.*garland stall)/s], [2, [], /data-worker="stall_attendant"[^>]*>Open a garland stall · −90p · \+12p every night/], [2, ['stall_attendant'], /Your garland stall · \+12p every night/]] as const) {
-    ui.setPanel({ kind: 'wonder', wonderId: 'hemakuta_hill' }, rich(1, { stage, workers: [...workers] }));
+  for (const [level, workers, want] of [[4, [], /^(?!.*stall_attendant)(?!.*garland stall)/s], [5, [], /data-worker="stall_attendant"[^>]*>🌼 Open a garland stall · .*−90 · .*\+12 every night/], [5, ['stall_attendant'], /Your garland stall · .*\+12 every night/]] as const) {
+    ui.setPanel({ kind: 'wonder', wonderId: 'hemakuta_hill' }, rich(1, { level, workers: [...workers] }));
     assert.match(root.innerHTML, want);
-    ui.setPanel({ kind: 'work' }, rich(1, { stage, workers: [...workers] }));
-    assert.equal(root.innerHTML.includes('Hilltop Garland Stall'), stage >= 2, 'also in Work & Hire');
+    ui.setPanel({ kind: 'work' }, rich(1, { level, workers: [...workers] }));
+    assert.equal(root.innerHTML.includes('Hilltop Garland Stall'), level >= 5, 'also in Work & Hire');
   }
 });
 
@@ -725,5 +664,6 @@ test('QA copy: every refusal the sim can give has a line', () => {
   const src = readFileSync('src/sim/engine.ts', 'utf8');
   const reasons = new Set([...src.matchAll(/(?:no\(|return )'([a-z]\w+)'/g)].map((m) => m[1]!));
   assert.ok(reasons.size > 12);
-  for (const r of reasons) assert.ok(r in LOCK_NAME || r in REFUSAL_TEXT, r);
+  reasons.delete('sell'); // tradeTag's answer, not a refusal
+  for (const r of reasons) assert.ok(r in LOCK_LEVEL || r in REFUSAL_TEXT, r);
 });

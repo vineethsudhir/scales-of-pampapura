@@ -3,9 +3,6 @@ export type DistrictId =
   | 'hampi_bazaar' | 'krishna_bazaar' | 'pan_supari'
   | 'moorish_quarter' | 'vitthala_bazaar' | 'soolai_bazaar';
 export type WorkerId = 'porter' | 'weaver_hand' | 'caravan_agent' | 'stall_attendant';
-/** 0 Hampi Bazaar · 1 + Krishna Bazaar · 2 + the upper city · 3 + Vitthala and credit. */
-export type Stage = 0 | 1 | 2 | 3;
-
 export const GOODS: readonly GoodId[] = ['betel', 'pepper', 'textile', 'porcelain', 'gem', 'horse'];
 export const WORKERS_LIST: readonly WorkerId[] = ['stall_attendant', 'porter', 'weaver_hand', 'caravan_agent'];
 
@@ -16,26 +13,72 @@ export const RING: readonly DistrictId[] = [
 /** Ring edges [i, i+1] that pass through a Sunka customs gate into Vitthala International Bazaar: Bhima's (3) & Talarigatta (4). */
 export const GATED_EDGES: readonly number[] = [3, 4];
 
-/** The stage that opens each district. Read it through districtBlock(), never directly. */
-export const OPENS_AT: Record<DistrictId, Stage> = {
-  hampi_bazaar: 0, krishna_bazaar: 1, soolai_bazaar: 2, pan_supari: 2, moorish_quarter: 2, vitthala_bazaar: 3,
+/** The level that opens each district. Read it through districtBlock(), never directly. */
+export const OPENS_AT: Record<DistrictId, number> = {
+  hampi_bazaar: 1, krishna_bazaar: 3, soolai_bazaar: 5, pan_supari: 5, moorish_quarter: 5, vitthala_bazaar: 10,
 };
 export type DistrictLock = 'krishna_locked' | 'city_locked' | 'vitthala_locked';
-export interface GoalDef { lock: DistrictLock; byDay: number; need: Partial<Record<'worth' | 'worked' | 'bought' | 'sales', number>> }
-/** GOALS[stage] lifts the trader to stage + 1: every count met, or that morning reached. */
-export const GOALS: readonly GoalDef[] = [
-  { lock: 'krishna_locked', byDay: 3, need: { worth: 110, worked: 3, bought: 2 } },
-  { lock: 'city_locked', byDay: 5, need: { worth: 260, sales: 3 } },
-  { lock: 'vitthala_locked', byDay: 8, need: { worth: 400, sales: 6 } },
-];
-/** Panels and buttons that wait: [stage, profitable sales]. */
-export const FEATURE = {
-  map: [1, 0], cart: [1, 3], hire: [2, 0], endow: [2, 0], contracts: [2, 6], credit: [3, 0],
-} as const satisfies Record<string, readonly [Stage, number]>;
+/** Panels and buttons that wait: the level that brings each one. */
+export const FEATURE = { map: 3, cart: 4, hire: 5, endow: 5, contracts: 7, credit: 10 } as const satisfies Record<string, number>;
 export type Feature = keyof typeof FEATURE;
 
+/** Things done once and remembered in SimState.seen, besides every district walked into. */
+export type Mark = DistrictId | 'hemakuta_hill' | 'guild_hall' | 'musical_hall' | 'deed' | 'helper' | 'import';
+export type Tally = 'worked' | 'bought' | 'sales' | 'worth' | 'maryada';
+/**
+ * LEVELS[n - 1] is level n. It ends when ANY goal is met (and its choice, if it has one, is made),
+ * or on the morning of `byDay` whatever happened, so nobody is ever stuck.
+ * Levels 18, 19 and 20 have no goal: they are Day 20, Days 21-25 and Days 26-28.
+ */
+export interface LevelDef { byDay: number; any: readonly (readonly [Tally, number] | readonly [Mark])[] }
+export const LEVELS: readonly LevelDef[] = [
+  // Act I: First Footsteps
+  { byDay: 2,  any: [['worked', 1]] },
+  { byDay: 3,  any: [['bought', 2]] },
+  { byDay: 4,  any: [['sales', 1]] },
+  { byDay: 5,  any: [['worth', 140]] },
+  { byDay: 6,  any: [['worth', 200]] },
+  // Act II: A Rising Name
+  { byDay: 7,  any: [['hemakuta_hill'], ['deed']] },
+  { byDay: 8,  any: [['pan_supari']] },
+  { byDay: 8,  any: [['guild_hall'], ['helper']] },
+  { byDay: 8,  any: [['worth', 350], ['maryada', 18]] },
+  { byDay: 9,  any: [] },
+  { byDay: 10, any: [['vitthala_bazaar']] },
+  { byDay: 11, any: [['import'], ['musical_hall']] },
+  // Act III: Fortune and Faction
+  { byDay: 12, any: [['worth', 900]] },
+  { byDay: 14, any: [['worth', 1400]] },
+  { byDay: 15, any: [['worth', 2200]] },
+  { byDay: 17, any: [['worth', 3200]] },
+  { byDay: 19, any: [['worth', 4500]] },
+  // Act IV: Destiny
+  { byDay: 21, any: [] },
+  { byDay: 26, any: [] },
+  { byDay: 99, any: [] },
+];
+
+/** Each choice leans towards one of the four outcomes. It never locks the other three. */
+export type Path = 'council' | 'voyage' | 'shadow' | 'survivor';
+export interface ChoiceDef { level: number; path: Path; coin: number; maryada: number; heat: number }
+export const CHOICES = {
+  patron:     { level: 5,  path: 'council',  coin: -20,  maryada: 3, heat: 0 },
+  hustler:    { level: 5,  path: 'shadow',   coin: 35,   maryada: 0, heat: 1 },
+  scribe:     { level: 10, path: 'council',  coin: 0,    maryada: 4, heat: 0 },
+  letter:     { level: 10, path: 'voyage',   coin: 30,   maryada: 0, heat: 0 },
+  nightmap:   { level: 10, path: 'shadow',   coin: 90,   maryada: 0, heat: 2 }, // and a safer night road, see nightRisk()
+  waterworks: { level: 14, path: 'council',  coin: -80,  maryada: 8, heat: 0 },
+  corner:     { level: 14, path: 'shadow',   coin: 140,  maryada: 0, heat: 1 },
+  syndicate:  { level: 14, path: 'voyage',   coin: 60,   maryada: 3, heat: 0 },
+  oath:       { level: 17, path: 'council',  coin: -150, maryada: 6, heat: -2 },
+  berth:      { level: 17, path: 'voyage',   coin: -60,  maryada: 4, heat: 0 },
+  nightking:  { level: 17, path: 'shadow',   coin: 300,  maryada: 0, heat: 3 }, // Heat this late shuts the court
+  oxen:       { level: 17, path: 'survivor', coin: 0,    maryada: 1, heat: 0 },
+} as const satisfies Record<string, ChoiceDef>;
+export type ChoiceId = keyof typeof CHOICES;
+
 export interface GoodDef {
-  stage: Stage;       // when stalls will deal in it with you
+  level: number;      // when stalls will deal in it with you
   base: number;       // panam at the imperial average
   weight: number;     // load units; gems and horses use their own cart limits
   impact: number;     // log-price move per unit traded (market depth)
@@ -45,23 +88,22 @@ export interface GoodDef {
   importOnly?: boolean; // only sold by international merchants in Vitthala Bazaar
 }
 export const GOOD: Record<GoodId, GoodDef> = {
-  betel:     { stage: 0, base: 5,   weight: 1, impact: 0.012, sigma: 0.06, spoil: 0.25, minMaryada: 0 },
-  pepper:    { stage: 0, base: 12,  weight: 1, impact: 0.005, sigma: 0.05, spoil: 0,    minMaryada: 0 },
-  textile:   { stage: 1, base: 30,  weight: 2, impact: 0.008, sigma: 0.05, spoil: 0,    minMaryada: 0 },
-  porcelain: { stage: 3, base: 75,  weight: 3, impact: 0.012, sigma: 0.06, spoil: 0,    minMaryada: 0,  importOnly: true },
-  gem:       { stage: 2, base: 420, weight: 0, impact: 0.05,  sigma: 0.09, spoil: 0,    minMaryada: 20 },
-  horse:     { stage: 3, base: 800, weight: 0, impact: 0.06,  sigma: 0.07, spoil: 0,    minMaryada: 30, importOnly: true },
+  betel:     { level: 1,  base: 5,   weight: 1, impact: 0.012, sigma: 0.06, spoil: 0.25, minMaryada: 0 },
+  pepper:    { level: 1,  base: 12,  weight: 1, impact: 0.005, sigma: 0.05, spoil: 0,    minMaryada: 0 },
+  textile:   { level: 3,  base: 30,  weight: 2, impact: 0.008, sigma: 0.05, spoil: 0,    minMaryada: 0 },
+  porcelain: { level: 10, base: 75,  weight: 3, impact: 0.012, sigma: 0.06, spoil: 0,    minMaryada: 0,  importOnly: true },
+  gem:       { level: 5,  base: 420, weight: 0, impact: 0.05,  sigma: 0.09, spoil: 0,    minMaryada: 20 },
+  horse:     { level: 10, base: 800, weight: 0, impact: 0.06,  sigma: 0.07, spoil: 0,    minMaryada: 30, importOnly: true },
 };
 
 export interface WorkerDef {
   id: WorkerId;
   name: string;
-  role: string;
   hireCost: number;   // one-time hiring / outfitting advance
   dailyWage: number;  // FIXED obligation paid every night regardless of revenue!
   revMin: number;     // worst-day gross revenue brought in
   revMax: number;     // best-day gross revenue brought in
-  minStage: Stage;
+  minLevel: number;
   minMaryada: number;
 }
 export const WORKER: Record<WorkerId, WorkerDef> = {
@@ -69,45 +111,41 @@ export const WORKER: Record<WorkerId, WorkerDef> = {
   stall_attendant: {
     id: 'stall_attendant',
     name: 'Hilltop Garland Stall',
-    role: 'An attendant sells garlands on Hemakuta Hill',
     hireCost: 90,
     dailyWage: 0,
     revMin: 12,
     revMax: 12,
-    minStage: 2,
+    minLevel: 5,
     minMaryada: 0,
   },
   porter: {
     id: 'porter',
     name: 'Bazaar Porter',
-    role: 'Hauls local sacks & deliveries',
     hireCost: 35,
     dailyWage: 14,
     revMin: 10,
     revMax: 29,
-    minStage: 2,
+    minLevel: 5,
     minMaryada: 0,
   },
   weaver_hand: {
     id: 'weaver_hand',
     name: 'Loom & Dye Hand',
-    role: 'Finishes & peddles local cloth',
     hireCost: 85,
     dailyWage: 30,
     revMin: 12,
     revMax: 62,
-    minStage: 2,
+    minLevel: 5,
     minMaryada: 10,
   },
   caravan_agent: {
     id: 'caravan_agent',
     name: 'Caravan Factor',
-    role: 'Speculates on regional convoys',
     hireCost: 190,
     dailyWage: 58,
     revMin: 10,
     revMax: 138,
-    minStage: 3,
+    minLevel: 10,
     minMaryada: 20,
   },
 };
@@ -155,9 +193,10 @@ export const C = {
   spread: 0.02, kappa: 0.22,
   living: 5, horseFeed: 10, tollFlat: 4, tollRate: 0.045,
   loanRate: 0.03, loanTerm: 5, trustPer: 15,
+  nightBase: 0.3, nightMap: 0.15, nightHeat: 0.12,
   eventChance: 0.45, rumourTruth: 0.75,
   porterWage: 18, nightPay: 140, recoverAt: 40,
-  courtDay: 20, seatWorth: 5500, seatMaryada: 50,
+  courtDay: 20, seatWorth: 6600, seatMaryada: 50,
   voyageFrom: 21, voyageTo: 25, voyageWorth: 2500, voyageMaryada: 30,
 } as const;
 

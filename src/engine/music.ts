@@ -1,5 +1,5 @@
-import { C } from '../sim/data.ts';
-import type { DistrictId, Stage } from '../sim/data.ts';
+import { C, OPENS_AT } from '../sim/data.ts';
+import type { DistrictId } from '../sim/data.ts';
 import type { Ending } from '../sim/engine.ts';
 
 /** How many ceremonial layers the city has earned. Tier 0 is the plain bazaar band. */
@@ -309,9 +309,10 @@ export function selectCue({ mode, district, watches, era, ending, pinnedCue }: M
   return 'market';
 }
 
-/** Tiers 0–2 follow the first three stages; tier 3 is a merchant ready for the voyage ending. */
-export function grandeurTier(stage: Stage, worth: number, maryada: number): Grandeur {
-  return stage < 3 ? stage as Grandeur : worth >= C.voyageWorth && maryada >= C.voyageMaryada ? 3 : 2;
+/** Tiers 0–2 follow the roads as they open; tier 3 is a merchant ready for the voyage ending. */
+export function grandeurTier(level: number, worth: number, maryada: number): Grandeur {
+  if (level < OPENS_AT.pan_supari) return level < OPENS_AT.krishna_bazaar ? 0 : 1;
+  return level >= OPENS_AT.vitthala_bazaar && worth >= C.voyageWorth && maryada >= C.voyageMaryada ? 3 : 2;
 }
 
 export type Layer = 'reed' | 'bheri' | 'horn';

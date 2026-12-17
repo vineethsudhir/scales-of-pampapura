@@ -40,7 +40,7 @@ const CLOSED = PORTALS.map(closedRect);
 const inside = (s: Rect, x: number, z: number) =>
   x > s.x0 - PLAYER_R && x < s.x1 + PLAYER_R && z > s.z0 - PLAYER_R && z < s.z1 + PLAYER_R;
 
-function blockedAt(x: number, z: number): boolean {
+export function blockedAt(x: number, z: number): boolean {
   if (x < WORLD.minX + 1 || x > WORLD.maxX - 1 || z < RIVER_Z + 0.8 || z > WORLD.maxZ - 1) return true;
   return SOLIDS.some((s) => inside(s, x, z));
 }

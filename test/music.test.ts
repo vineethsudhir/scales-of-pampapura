@@ -106,13 +106,13 @@ test('one pass of each form lasts 75–120 s, and the imperial cue is the slowes
   }
 });
 
-test('grandeur tier follows stage, then the voyage thresholds for worth and Maryada', () => {
-  assert.equal(grandeurTier(0, 1e6, 100), 0);
-  assert.equal(grandeurTier(1, 1e6, 100), 1);
-  assert.equal(grandeurTier(2, 1e6, 100), 2);
-  assert.equal(grandeurTier(3, C.voyageWorth - 1, C.voyageMaryada), 2);
-  assert.equal(grandeurTier(3, C.voyageWorth, C.voyageMaryada - 1), 2);
-  assert.equal(grandeurTier(3, C.voyageWorth, C.voyageMaryada), 3);
+test('grandeur tier follows the roads as they open, then the voyage thresholds for worth and Maryada', () => {
+  assert.equal(grandeurTier(2, 1e6, 100), 0);
+  assert.equal(grandeurTier(4, 1e6, 100), 1);
+  assert.equal(grandeurTier(9, 1e6, 100), 2);
+  assert.equal(grandeurTier(10, C.voyageWorth - 1, C.voyageMaryada), 2);
+  assert.equal(grandeurTier(10, C.voyageWorth, C.voyageMaryada - 1), 2);
+  assert.equal(grandeurTier(10, C.voyageWorth, C.voyageMaryada), 3);
 });
 
 test('layers only ever grow with the tier; imperial always has the full court, dusk never does', () => {
