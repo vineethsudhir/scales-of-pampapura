@@ -193,6 +193,28 @@ export const CARTS: readonly CartDef[] = [
   { id: 'oxcart',   cap: 160, horses: 4, gems: 8, price: 600, upkeep: 6, workBonus: 18 },
 ];
 
+export type HomeId = 'loft' | 'canal' | 'townhouse' | 'haveli';
+export interface HomeDef {
+  at: DistrictId;
+  level: number;
+  deposit: number; // handed back in full on moving out
+  rent: number;    // every night, food included
+  chest: number;   // load units kept dry and safe at home
+  maryada: number; // a good address, every night
+}
+/** The trader always rents exactly one. The ladder climbs from a pilgrims' loft to the Royal Quarter. */
+export const HOMES: Record<HomeId, HomeDef> = {
+  loft:      { at: 'hampi_bazaar',   level: 1,  deposit: 0,   rent: 5,  chest: 0,  maryada: 0 },
+  canal:     { at: 'krishna_bazaar', level: 4,  deposit: 60,  rent: 9,  chest: 20, maryada: 0 },
+  townhouse: { at: 'soolai_bazaar',  level: 7,  deposit: 160, rent: 15, chest: 45, maryada: 1 },
+  haveli:    { at: 'pan_supari',     level: 11, deposit: 320, rent: 24, chest: 90, maryada: 2 },
+};
+export const HOME_LADDER = Object.keys(HOMES) as HomeId[];
+/** The merchant warehouse opens the same chest as home: one store, two doors. */
+export const WAREHOUSE_AT: DistrictId = 'soolai_bazaar';
+/** The chatram where a cup of tea buys one true price. */
+export const TAVERN_AT: DistrictId = 'krishna_bazaar';
+
 /** Small things to do at a monument, each once a day. coin < 0 is a gift; watches: 1 is a shift. */
 export interface DeedDef { at: readonly DistrictId[]; coin: number; watches: 0 | 1; maryada: number }
 export const DEEDS = {
@@ -212,7 +234,7 @@ export const C = {
   startCash: 60, startMaryada: 10,
   workWage: 18,
   spread: 0.02, kappa: 0.22,
-  living: 5, horseFeed: 10, tollFlat: 4, tollRate: 0.045,
+  horseFeed: 10, tea: 6, gemBulk: 10, tollFlat: 4, tollRate: 0.045,
   loanRate: 0.03, loanTerm: 5, trustPer: 15,
   nightBase: 0.3, nightMap: 0.15, nightHeat: 0.12,
   eventChance: 0.45, rumourTruth: 0.75,

@@ -82,7 +82,7 @@ test('doing nothing ruins you, but never soft-locks', () => {
 });
 test('progressive onboarding: starts debt-free in Hampi only, and the first road opens by one shift and two sacks', () => {
   const s = createGame(7);
-  assert.equal(s.version, 5);
+  assert.equal(s.version, 6);
   assert.equal(s.level, 1);
   assert.equal(s.loan, null);
   assert.deepEqual(dispatch(s, { t: 'travel', to: 'krishna_bazaar' })[0], { t: 'refused', reason: 'krishna_locked' });

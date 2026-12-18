@@ -3,7 +3,7 @@ import { CATALOG } from '../models/catalog.ts';
 import { buildModel } from '../models/index.ts';
 import { rng } from '../models/kit.ts';
 import type { ModelId } from '../models/types.ts';
-import { BARRIERS, PLACES, PORTALS, RIVER_Z, ROADS, WORLD } from './layout.ts';
+import { BARRIERS, DOORS, doorstep, KAMALAPURA_TANK, MATANGA, PLACES, PORTALS, RIVER_Z, ROAD_HALF, ROADS, WORLD } from './layout.ts';
 
 function firstMesh(group: THREE.Group): THREE.Mesh | null {
   let found: THREE.Mesh | null = null;
@@ -51,12 +51,12 @@ function distToSeg(px: number, pz: number, x0: number, z0: number, x1: number, z
 function isClearForProp(x: number, z: number, pad: number): boolean {
   if (x < WORLD.minX + 2.5 || x > WORLD.maxX - 2.5 || z < RIVER_Z + 2.2 || z > WORLD.maxZ - 3.5) return false;
   // Keep Kamalapura Tank clear
-  if (x >= -6 && x <= 16 && z >= 55) return false;
+  if (x >= KAMALAPURA_TANK.x0 - 2 && x <= KAMALAPURA_TANK.x1 + 2 && z >= KAMALAPURA_TANK.z0 - 2) return false;
   for (const poly of ROADS) {
     for (let i = 0; i < poly.length - 1; i++) {
       const [x0, z0] = poly[i]!;
       const [x1, z1] = poly[i + 1]!;
-      if (distToSeg(x, z, x0, z0, x1, z1) < 3.8 + pad) return false;
+      if (distToSeg(x, z, x0, z0, x1, z1) < ROAD_HALF + 1.2 + pad) return false;
     }
   }
   for (const b of BARRIERS) {
@@ -70,6 +70,8 @@ function isClearForProp(x: number, z: number, pad: number): boolean {
     const meta = CATALOG[p.m];
     const rad = Math.max(meta.w, meta.d) * 0.55 + pad;
     if (Math.hypot(x - p.x, z - p.z) < rad) return false;
+    const [dx, dz] = doorstep(p); // no palm between a front door and the eye
+    if (p.m in DOORS && Math.hypot(x - dx, z - dz - 1) < 3.5 + pad) return false;
   }
   return true;
 }
@@ -132,36 +134,36 @@ export function buildScatter(): THREE.Group {
   const banyans: { x: number; z: number; ry: number; sx: number; sy: number; sz: number }[] = [];
   const singles: { x: number; z: number; ry: number; sx: number; sy: number; sz: number }[] = [];
 
-  for (let i = 0; i < 360; i++) {
+  for (let i = 0; i < 780; i++) {
     const x = WORLD.minX + 3 + rand() * (WORLD.maxX - WORLD.minX - 6);
     const z = RIVER_Z + 2.5 + rand() * (WORLD.maxZ - RIVER_Z - 6);
     if (!isClearForProp(x, z, 1.4)) continue;
 
     // Tungabhadra northern riverbank coconut palms
-    if (z < RIVER_Z + 8 && palms.length < 44) {
+    if (z < RIVER_Z + 11 && palms.length < 72) {
       const s = 0.85 + rand() * 0.35;
       palms.push({ x, z, ry: rand() * Math.PI * 2, sx: s, sy: s, sz: s });
       continue;
     }
     // Krishna Bazaar & Hiriya Canal irrigated banana & coconut groves
-    if (x < -12 && z > -1 && z < 25) {
-      if (rand() < 0.65 && bananas.length < 42) {
+    if (x < MATANGA.x0 - 2 && z > -2 && z < MATANGA.z1 - 1) {
+      if (rand() < 0.65 && bananas.length < 76) {
         const s = 0.85 + rand() * 0.35;
         bananas.push({ x, z, ry: rand() * Math.PI * 2, sx: s, sy: s, sz: s });
-      } else if (palms.length < 64) {
+      } else if (palms.length < 112) {
         const s = 0.85 + rand() * 0.35;
         palms.push({ x, z, ry: rand() * Math.PI * 2, sx: s, sy: s, sz: s });
       }
       continue;
     }
     // Shady banyans in Royal Centre & Moorish Quarter lawns
-    if (banyans.length < 8 && isClearForProp(x, z, 4.2) && rand() < 0.14) {
+    if (banyans.length < 16 && isClearForProp(x, z, 4.2) && rand() < 0.14) {
       const s = 0.85 + rand() * 0.25;
       banyans.push({ x, z, ry: rand() * Math.PI * 2, sx: s, sy: s, sz: s });
       continue;
     }
     // Iconic Eastern Dharwar weathered granite boulders
-    if (singles.length < 64 && rand() < 0.45) {
+    if (singles.length < 120 && rand() < 0.45) {
       singles.push({
         x,
         z,
@@ -170,14 +172,14 @@ export function buildScatter(): THREE.Group {
         sy: 0.6 + rand() * 0.65,
         sz: 0.7 + rand() * 0.75,
       });
-    } else if (palms.length < 76 && rand() < 0.35) {
+    } else if (palms.length < 150 && rand() < 0.35) {
       const s = 0.8 + rand() * 0.35;
       palms.push({ x, z, ry: rand() * Math.PI * 2, sx: s, sy: s, sz: s });
     }
   }
 
   // Far-bank Anjanadri & Anegundi boulders across the northern Tungabhadra
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 60; i++) {
     const x = WORLD.minX + 4 + rand() * (WORLD.maxX - WORLD.minX - 8);
     const z = WORLD.minZ + 2 + rand() * 8;
     singles.push({

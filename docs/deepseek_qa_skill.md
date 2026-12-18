@@ -48,6 +48,11 @@ npm run balance
      - **Live Open Auction** (`moorish_quarter`, `vitthala_bazaar`): `{ t: "openAuction" }` → `{ t: "raise" }` / `{ t: "walkAway" }`; UI must never reveal `auction.cap`, and bid button warns visually once past estimated remaining worth (winner's curse).
    - **Stand Pricing (`{ t: "pricing", at, mode }`):** `volume` (steady cash), `fair` (`+1 Maryada`/night; locked when won on a fair pledge), `luxury` (high upside in Tier III / Mahanavami, volatile in Tier IV).
    - **Hiring NPC Workers (Employer Risk):** `{ t: "hire", worker }` (`porter`, `weaver_hand`, `caravan_agent`) adds fixed daily wages (`14p` / `30p` / `58p`) against variable revenue; over-hiring without reserve (`cash < dailyCost + payrollCost`) causes walkout (`-10 Maryada`).
+   - **Sprawling World, Player Housing & 6 Walkable Interiors (`HOMES`, `DOORS` in `src/sim/data.ts` & `src/world/layout.ts`, `src/world/interiors.ts`):**
+     - Save `version: 6` (`hampi.save.v6`). World expanded `188 × 176` (`~1.34×`), walk speed `9.7` (`×1.04`/`×1.08` with carts).
+     - 4 Homes (`loft` Hampi 5p/night, `canal` Krishna L4 60p deposit / 9p / 20 chest, `townhouse` Soolai L7 160p / 15p / 45 chest / +1★, `haveli` Pan Supari L11 320p / 24p / 90 chest / +2★): `{ t: "rentHome", id }`, `{ t: "stash" | "unstash", good, qty }`, `{ t: "tea" }` (6p once/day at Tavern).
+     - Chest goods never wilt, are never taxed/seized on night road, warhorses cannot be stashed, gems take 10 chest space, downsizing overflows to cart or refuses `home_full` without losing goods.
+     - 6 walkable interior types (`guild`, `home` ×4 tiers, `tavern`, `warehouse`, `foreign_house`, `palace_hall`) — exiting south or `B`/`Esc` always places the trader cleanly on `doorstep(place)`.
 4. **Monument deeds (`DEEDS`):** once a day each, only in their own district, no RNG.
 5. **Sunka Toll Gates & Vitthala International Exchange:**
    - `porcelain` and `horse` can ONLY be bought in `vitthala_bazaar` (`vitthala_only` elsewhere).

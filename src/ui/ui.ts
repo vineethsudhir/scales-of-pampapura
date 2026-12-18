@@ -1,9 +1,11 @@
-import { CARTS, C, CHOICES, EVENTS, FEATURE, GOOD, GOODS, LEVELS, MULT, PRICING, PRICINGS, RING, STANDS, WORKER, WORKERS_LIST } from '../sim/data.ts';
-import type { ChoiceId, DeedId, DistrictId, GoodId, Path, Pricing, WorkerId } from '../sim/data.ts';
+import { CARTS, C, CHOICES, EVENTS, FEATURE, GOOD, GOODS, HOME_LADDER, HOMES, LEVELS, MULT, PRICING, PRICINGS, RING, STANDS, WORKER, WORKERS_LIST } from '../sim/data.ts';
+import type { ChoiceId, DeedId, DistrictId, GoodId, HomeId, Path, Pricing, WorkerId } from '../sim/data.ts';
 import {
   auctionStep,
   buyBlock,
   buyPrice,
+  chestBlock,
+  chestLoad,
   cityTier,
   creditLimit,
   dailyCost,
@@ -13,6 +15,7 @@ import {
   era,
   featureUnlocked,
   hireBlock,
+  homeBlock,
   isGated,
   levelGoals,
   load,
@@ -32,6 +35,7 @@ import {
   standRange,
   standValue,
   standWorth,
+  teaBlock,
   tenderBids,
   tenderScore,
   tollDue,
@@ -48,6 +52,9 @@ import type { Cue } from '../engine/music.ts';
 import type { NearbyInteractable, PortalEvent } from '../engine/player.ts';
 import { ASSIST_LABEL, guideGoal, nextTap, stallPanel } from '../world/guide.ts';
 import type { AssistMode } from '../world/guide.ts';
+import { DOORS } from '../world/layout.ts';
+import type { InteriorKind } from '../world/layout.ts';
+import type { ModelId } from '../models/types.ts';
 import {
   AUCTION_RIVAL,
   CALLOUTS,
@@ -61,6 +68,8 @@ import {
   gains,
   GOOD_INFO,
   goalText,
+  GOSSIP,
+  HOME_INFO,
   ICON,
   INSIGHT_TEXT,
   isLock,
@@ -91,6 +100,10 @@ export type ActivePanel =
   | { kind: 'npc'; npcId: string }
   | { kind: 'wonder'; wonderId: string }
   | { kind: 'codex' }
+  /** id: a residence looked at from its own door. Without it: the trader's home, at the ledger desk. */
+  | { kind: 'home'; id?: HomeId }
+  | { kind: 'chest' }
+  | { kind: 'tavern'; table?: boolean }
   | { kind: 'gate'; portalEvent: PortalEvent; fromMap?: boolean }
   | { kind: 'map' }
   | { kind: 'ledger'; lastSummary?: NightSummary }
@@ -106,6 +119,7 @@ export interface UiCallbacks {
   onGateResolve(portalEvent: PortalEvent, choice: 'pay' | 'night' | 'cancel', fromMap?: boolean): void;
   onFastTravel(target: DistrictId): void;
   onInteractPrompt(): void;
+  onEnter(kind: InteriorKind): void;
   onToggleMap(): void;
   onOpenLedger(): void;
   onOpenCodex(): void;
@@ -292,7 +306,7 @@ export class GameUI {
         this.toast(`${CHOICE_TEXT[ev.id].icon} ${CHOICE_TEXT[ev.id].echo}`, 4200);
       } else if (ev.t === 'levelUp') {
         this.storyDue = true;
-        if (!['stand', 'ledger', 'destitute', 'ending'].includes(this.panel.kind)) open({ kind: 'story' });
+        if (!['stand', 'ledger', 'home', 'chest', 'tavern', 'destitute', 'ending'].includes(this.panel.kind)) open({ kind: 'story' });
       } else if (ev.t === 'hired') {
         this.toast(`${WORKER[ev.worker].name} hired.`);
       } else if (ev.t === 'fired') {
@@ -308,6 +322,10 @@ export class GameUI {
       } else if (ev.t === 'stand') {
         const won = { rent: '🧺 Your stand is open!', tender: '📜 You won the charter!', auction: '🔨 Sold to you!' }[STANDS[ev.at].kind];
         this.toast(`${ev.open ? won : 'Stand given up.'} ${gains(ev)}`, 4200);
+      } else if (ev.t === 'home') {
+        if (this.panel.kind !== 'home') this.toast(`🏠 ${HOME_INFO[ev.id].name} ${gains({ coin: ev.coin })}`, 4200); // the open panel says it already
+      } else if (ev.t === 'stashed') {
+        this.toast(`${GOOD_INFO[ev.good].icon}×${ev.qty} → ${ev.to === 'chest' ? '🧰' : ICON.load}`);
       } else if (ev.t === 'traded') {
         const what = `${GOOD_INFO[ev.good].icon}×${ev.qty}`;
         this.toast(ev.side === 'buy' ? `${what} · ${gains({ coin: -ev.total })}` : `${what} · ${ev.profit < 0 ? 'Loss' : 'Profit'} 🪙${signed(ev.profit)}`);
@@ -404,6 +422,15 @@ export class GameUI {
         break;
       case 'codex':
         parts.push(this.renderCodex());
+        break;
+      case 'home':
+        parts.push(this.renderHome(state, this.panel.id));
+        break;
+      case 'chest':
+        parts.push(this.renderChest(state));
+        break;
+      case 'tavern':
+        parts.push(this.renderTavern(state, this.panel.table));
         break;
       case 'gate':
         parts.push(this.renderGate(state, this.panel.portalEvent));
@@ -558,6 +585,10 @@ export class GameUI {
       const at = nearby.place!.id as DistrictId, own = state.stands[at];
       return own ? `${PRICING_INFO[own.mode].icon} Your stand` : standOpen(state, at) ? STAND_KIND[STANDS[at].kind].prompt : `🔒 Level ${standLevel(at)}`;
     }
+    if (nearby.kind === 'door') {
+      const id = nearby.place!.m === 'house_residence' && (nearby.place!.id as HomeId);
+      return id && id !== state.home ? `🏠 ${HOME_INFO[id].name}${state.level < HOMES[id].level ? ` · 🔒 Level ${HOMES[id].level}` : ' · to let'}` : `🚪 Enter ${id ? 'your home' : nearby.label}`;
+    }
     if (nearby.kind === 'stall') return stallPanel(state) === 'work' ? '⚒ Work here' : 'Trade';
     return (nearby.wonderId && WONDERS[nearby.wonderId]?.title) || nearby.label;
   }
@@ -586,7 +617,7 @@ export class GameUI {
           ${head(esc(w.title))}
           <div>${esc(w.line)}</div>
           ${jukebox}
-          <div class="ht-row">${deeds}${stand}</div>
+          <div class="ht-row">${deeds}${stand}${wonderId in DOORS ? `<button class="ht-btn ht-btn-primary" data-act="enter" data-kind="${DOORS[wonderId as ModelId]}">🚪 Go in</button>` : ''}</div>
         </div>
       </div>
     `;
@@ -735,6 +766,47 @@ export class GameUI {
       `<div class="ht-grid-3">${tenderBids(at).map((coin, i) => btn('tender', `<b>Bid 🪙${coin}</b><b>📜 ${tenderScore(state, at, coin, this.pledge)}</b>`, !!blk(coin), 'ht-choice ht-btn-primary', `data-bid="${i}"`)).join('')}</div>`);
   }
 
+  /** A residence: what it costs each night, what it keeps safe, and the way in. */
+  private renderHome(state: SimState, door?: HomeId): string {
+    const id = door ?? state.home, h = HOMES[id], now = HOMES[state.home];
+    const facts = (k: typeof h) => `🌙 ${gains({ coin: -k.rent })} · 🧰 ${k.chest}${k.maryada ? ` · ${gains({ maryada: k.maryada })}` : ''}`;
+    const blk = homeBlock(state, id);
+    const next = HOME_LADDER[HOME_LADDER.indexOf(id) + 1];
+    return modal(head(`🏠 ${HOME_INFO[id].name}`, `${ICON.coin} <b>${state.cash}</b> · ${ICON.maryada} <b>${state.maryada}</b>`)
+      + `<div>${HOME_INFO[id].line}</div><div><b>${facts(h)}</b> <span class="ht-sub">each night</span></div>`
+      + (blk === 'home_owned'
+        ? `${next ? `<div class="ht-box"><b>${HOME_INFO[next].name}, ${SHORT_DISTRICT[HOMES[next].at]}${state.level < HOMES[next].level ? ` · 🔒 Level ${HOMES[next].level}` : ''}</b><div>${facts(HOMES[next])} · deposit 🪙${HOMES[next].deposit}</div></div>` : ''}
+          <div class="ht-row ht-end">${door ? '<button class="ht-btn ht-btn-primary ht-glow" data-act="enter" data-kind="home">🚪 Go in</button>' : '<button class="ht-btn ht-btn-primary" data-act="open-ledger">📖 Ledger</button>'}</div>`
+        : `<div class="ht-sub">${HOME_INFO[state.home].name} now: ${facts(now)}</div>
+          <button class="ht-btn ht-btn-primary ht-big" data-act="rent-home" data-home="${id}" ${blk ? 'disabled' : ''}>🗝 Move in · ${gains({ coin: now.deposit - h.deposit }) || '🪙0'}</button>
+          <div class="ht-sub">${blk ? (blk === 'level_locked' ? `🔒 Level ${h.level}` : REFUSAL_TEXT[blk]) : h.deposit ? `Deposit 🪙${h.deposit}, all yours again when you leave.` : 'Your deposit comes back in full.'}</div>`), true, 440);
+  }
+
+  private renderChest(state: SimState): string {
+    const blk = chestBlock(state);
+    const btn = (act: 'stash' | 'unstash', g: GoodId, qty: number, label: string, from: number) =>
+      `<button class="ht-btn" data-act="${act}" data-good="${g}" data-qty="${qty}" aria-label="${act === 'stash' ? 'Store' : 'Take'} ${qty > 1 ? 'all' : 'one'} ${GOOD_INFO[g].name}" ${from ? '' : 'disabled'}>${label}</button>`;
+    const rows = GOODS.filter((g) => g !== 'horse' && state.inv[g] + state.chest[g] > 0).map((g) => {
+      const [cart, kept] = [state.inv[g], state.chest[g]];
+      return `<tr><td><b>${GOOD_INFO[g].icon} ${GOOD_INFO[g].name}</b></td>
+        <td><b>${cart}</b> <span class="ht-pips">${btn('stash', g, 1, '1 ▸', cart)}${btn('stash', g, 999, 'All ▸', cart)}</span></td>
+        <td><b>${kept}</b> <span class="ht-pips">${btn('unstash', g, 1, '◂ 1', kept)}${btn('unstash', g, 999, '◂ All', kept)}</span></td></tr>`;
+    }).join('');
+    return modal(head('🧰 Your chest', 'Nothing spoils here, and no guard looks inside.')
+      + (blk ? `<div>${REFUSAL_TEXT[blk]}</div>`
+        : rows ? `<table class="ht-table"><thead><tr><th></th><th>${ICON.load} ${load(state)}/${CARTS[state.cart]!.cap}</th><th>🧰 ${chestLoad(state)}/${HOMES[state.home].chest}</th></tr></thead><tbody>${rows}</tbody></table>`
+        : '<div>Empty. Buy something worth keeping.</div>'), true, 440);
+  }
+
+  private renderTavern(state: SimState, table?: boolean): string {
+    const { tip } = state, blk = teaBlock(state);
+    return modal(table
+      ? head('🍲 Traveler’s table') + `<div>“${GOSSIP[state.day % GOSSIP.length]}”</div><button class="ht-btn ht-btn-good ht-big" data-act="open-work">⚒ Work board</button>`
+      : head('🍵 Krishna Chatram', `${ICON.coin} <b>${state.cash}</b>`) + (tip
+        ? `<div>“Hot from the road, and true until tonight:”</div><div class="ht-beat ht-center"><b>${GOOD_INFO[tip.good].icon} ${GOOD_INFO[tip.good].name} sells at 🪙${tip.price} in ${SHORT_DISTRICT[tip.at]}</b></div>`
+        : `<div>“Sit, trader. One cup, one honest price.”</div><button class="ht-btn ht-btn-primary ht-big" data-act="tea" ${blk ? 'disabled' : ''}>🍵 Spiced tea · ${gains({ coin: -C.tea })}</button>`), true, 420);
+  }
+
   private renderGuild(state: SimState): string {
     const limit = creditLimit(state);
     const next = CARTS[state.cart + 1];
@@ -814,7 +886,7 @@ export class GameUI {
         : locked ? `<span class="ht-sub">${lockText(locked)}</span>`
         : hops === 1 ? `<button class="ht-btn ${gated ? 'ht-btn-danger' : 'ht-btn-primary'} ${d === target ? 'ht-glow' : ''}" data-act="fast-travel" data-to="${d}" ${state.watches < 1 ? 'disabled' : ''}>${gated ? '🚧 Toll' : 'Go'} · ${ICON.watch}1</button>`
         : `<span class="ht-sub">${hops} stops away</span>`;
-      return `<div class="ht-panel ht-map-node ${d === state.at ? 'current' : ''}"><b>${d === target ? '➤ ' : ''}${esc(DISTRICT_NAME[d])}${state.stands[d] ? ' 🧺' : ''}</b>${pills}<div>${btn}</div></div>`;
+      return `<div class="ht-panel ht-map-node ${d === state.at ? 'current' : ''}"><b>${d === target ? '➤ ' : ''}${esc(DISTRICT_NAME[d])}${state.stands[d] ? ' 🧺' : ''}${HOMES[state.home].at === d ? ' 🏠' : ''}</b>${pills}<div>${btn}</div></div>`;
     }).join('');
     return `
       <div class="ht-map-overlay">
@@ -834,7 +906,7 @@ export class GameUI {
           ? `<div class="ht-box"><b>🌙 Last night</b>
               ${night.payroll.map((p) => `<div>${esc(WORKER[p.worker].name)} <b class="${p.net < 0 ? 'ht-bad' : 'ht-ok'}">🪙${signed(p.net)}</b></div>`).join('')}
               ${night.stands.map((p) => `<div>🧺 ${SHORT_DISTRICT[p.at]} <b class="${p.net < 0 ? 'ht-bad' : 'ht-ok'}">🪙${signed(p.net)}</b>${p.dues ? ` <span class="ht-sub">${p.take} − ${p.dues}</span>` : ''}</div>`).join('')}
-              <div>Food and upkeep <b>🪙−${night.costs}</b></div>
+              <div>Rent and upkeep <b>🪙−${night.costs}</b></div>
               ${night.walkout ? `<b class="ht-bad">Unpaid helpers left! ${gains({ maryada: -10 })}</b>` : ''}
               ${spoiled.length ? `<b class="ht-bad">Wilted: ${spoiled.join(' ')}</b>` : ''}
               ${night.news ? `<div>📣 ${esc(night.news)}</div>` : ''}
@@ -969,6 +1041,19 @@ export class GameUI {
       }
       case 'open-stand':
         this.setPanel({ kind: 'stand', at: target.dataset.at as DistrictId });
+        break;
+      case 'enter':
+        this.cb.onEnter(target.dataset.kind as InteriorKind);
+        break;
+      case 'rent-home':
+        this.cb.onCommand({ t: 'rentHome', id: target.dataset.home as HomeId });
+        break;
+      case 'stash':
+      case 'unstash':
+        this.cb.onCommand({ t: act, good: target.dataset.good as GoodId, qty: Number(target.dataset.qty) });
+        break;
+      case 'tea':
+        this.cb.onCommand({ t: 'tea' });
         break;
       case 'rent-stand':
         this.cb.onCommand({ t: 'rentStand' });

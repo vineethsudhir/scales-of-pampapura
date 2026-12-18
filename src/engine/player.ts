@@ -2,7 +2,7 @@ import { CATALOG } from '../models/catalog.ts';
 import type { ModelMeta } from '../models/types.ts';
 import { RING } from '../sim/data.ts';
 import type { DistrictId } from '../sim/data.ts';
-import { BARRIERS, BARRIER_T, closedRect, DISTRICTS, PLACES, PORTALS, RIVER_Z, WORLD } from '../world/layout.ts';
+import { BARRIERS, BARRIER_T, closedRect, DISTRICTS, DOORS, PLACES, PORTALS, RIVER_Z, WORLD } from '../world/layout.ts';
 import type { Place, Portal } from '../world/layout.ts';
 
 interface Rect { x0: number; x1: number; z0: number; z1: number }
@@ -34,7 +34,9 @@ const SOLIDS: readonly Rect[] = [
 ];
 
 const PLAYER_R = 0.42;
-const WALK_SPEED = 7.6;
+const WALK_SPEED = 9.7;
+/** A better cart rolls a little easier. By CARTS index. */
+const CART_PACE = [1, 1.04, 1.08];
 
 const CLOSED = PORTALS.map(closedRect);
 const inside = (s: Rect, x: number, z: number) =>
@@ -48,7 +50,8 @@ export function blockedAt(x: number, z: number): boolean {
 import { WONDERS } from '../ui/wonders.ts';
 
 export interface NearbyInteractable {
-  kind: 'npc' | 'stall' | 'guild' | 'gate' | 'wonder' | 'stand';
+  /** door: a building to walk into. station: something to use inside one. */
+  kind: 'npc' | 'stall' | 'door' | 'station' | 'gate' | 'wonder' | 'stand';
   label: string;
   place?: Place;
   wonderId?: string;
@@ -70,6 +73,8 @@ export class PlayerController {
   heading = 0;
   vx = 0;
   vz = 0;
+  /** CARTS index, for the pace */
+  cart = 0;
   private portalCooldown = 0;
   private barCooldown = 0;
   /** Set by main from portalBlock(). A closed portal is solid ground, and pushing on it reports the portal. */
@@ -97,8 +102,9 @@ export class PlayerController {
 
     const prevX = this.x;
     const prevZ = this.z;
-    const dx = mx * WALK_SPEED * dt;
-    const dz = mz * WALK_SPEED * dt;
+    const pace = WALK_SPEED * CART_PACE[this.cart]! * dt;
+    const dx = mx * pace;
+    const dz = mz * pace;
 
     let bar = -1;
     const free = (x: number, z: number) => {
@@ -184,12 +190,12 @@ export class PlayerController {
     let best: NearbyInteractable | null = null;
 
     for (const p of PLACES) {
-      let kind: 'npc' | 'stall' | 'guild' | 'wonder' | 'stand' | null = null;
+      let kind: 'npc' | 'stall' | 'door' | 'wonder' | 'stand' | null = null;
       if (p.m.startsWith('npc_')) kind = 'npc';
       else if (p.m.startsWith('stall_')) kind = 'stall';
-      else if (p.m === 'guild_hall') kind = 'guild';
       else if (p.m === 'player_stand') kind = 'stand';
       else if (p.m in WONDERS && p.m !== 'gateway_zigzag') kind = 'wonder';
+      else if (p.m in DOORS) kind = 'door'; // the palaces are wonders first; their door is in the visit panel
       if (!kind) continue;
 
       const meta = (CATALOG as Record<string, ModelMeta>)[p.m]!;

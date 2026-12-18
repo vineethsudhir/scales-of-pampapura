@@ -5,16 +5,18 @@ export type CameraMode = 'title' | 'play' | 'map' | 'inspect' | 'interior';
 export const PLAY_PITCH = THREE.MathUtils.degToRad(40);
 const INSPECT_PITCH = THREE.MathUtils.degToRad(26);
 const INTERIOR_PITCH = THREE.MathUtils.degToRad(46);
-const PLAY_DIST = 74;
-const MAP_DIST = 435;
+const PLAY_DIST = 82;
+const MAP_DIST = 590;
+/** The camera looks this far ahead of a walking trader, so a long street opens up before it is walked. */
+const LOOK_AHEAD = 3.4;
 
 export class DioramaCamera {
   readonly camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'title';
-  private focus = new THREE.Vector3(-34, 0, -24);
-  private targetFocus = new THREE.Vector3(-34, 0, -24);
-  private dist = 165;
-  private targetDist = 165;
+  private focus = new THREE.Vector3(-46, 0, -30);
+  private targetFocus = new THREE.Vector3(-46, 0, -30);
+  private dist = 220;
+  private targetDist = 220;
   private pitch = PLAY_PITCH;
   private targetPitch = PLAY_PITCH;
   private titleTime = 0;
@@ -23,8 +25,11 @@ export class DioramaCamera {
   private overviewCenter = new THREE.Vector3(0, 0, 2);
   private overviewDist = MAP_DIST;
 
+  /** Depth of the room the trader is in: a hall needs a longer view than a loft. */
+  roomDepth = 13;
+
   constructor() {
-    this.camera = new THREE.PerspectiveCamera(18, 1, 1, 1600);
+    this.camera = new THREE.PerspectiveCamera(18, 1, 1, 2200);
   }
 
   setMode(mode: CameraMode) {
@@ -76,7 +81,7 @@ export class DioramaCamera {
       this.targetPitch = PLAY_PITCH;
     } else if (this.mode === 'interior') {
       this.targetFocus.set(px * 0.45, 0.5, pz * 0.45 - 0.6);
-      this.targetDist = 42 * Math.max(1, 0.9 * aspectBoost);
+      this.targetDist = (29 + this.roomDepth) * Math.max(1, 0.9 * aspectBoost);
       this.targetPitch = INTERIOR_PITCH;
     } else if (this.mode === 'inspect') {
       this.targetFocus.copy(this.inspectTarget);
@@ -84,8 +89,8 @@ export class DioramaCamera {
       this.targetPitch = INSPECT_PITCH;
     } else {
       const mag = Math.hypot(vx, vz);
-      const lx = mag > 0.1 ? (vx / mag) * 2.2 : 0;
-      const lz = mag > 0.1 ? (vz / mag) * 2.2 : 0;
+      const lx = mag > 0.1 ? (vx / mag) * LOOK_AHEAD : 0;
+      const lz = mag > 0.1 ? (vz / mag) * LOOK_AHEAD : 0;
       this.targetFocus.set(px + lx, 0, pz + lz);
       this.targetDist = PLAY_DIST * Math.max(1, 0.85 * aspectBoost);
       this.targetPitch = PLAY_PITCH;

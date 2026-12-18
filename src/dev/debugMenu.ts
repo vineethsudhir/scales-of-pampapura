@@ -1,14 +1,16 @@
-import { C, CHOICES, LEVELS, PRICINGS, RING, STANDS, TIER_AT } from '../sim/data.ts';
-import type { DistrictId } from '../sim/data.ts';
+import { C, CHOICES, HOME_LADDER, LEVELS, PRICINGS, RING, STANDS, TIER_AT } from '../sim/data.ts';
+import type { DistrictId, HomeId } from '../sim/data.ts';
 import type { Ending, SimState } from '../sim/engine.ts';
 import { TRACK_LIST } from '../engine/music.ts';
 import type { Cue, StingerId } from '../engine/music.ts';
+import type { InteriorKind } from '../world/layout.ts';
 
 export interface DebugBridge {
   getState(): SimState;
   showStory(): void;
   teleport(district: DistrictId): void;
-  enterGuild(): void;
+  /** Walks into a room from anywhere. home: rent this one first. */
+  enter(kind: InteriorKind, home?: HomeId): void;
   mutate(fn: (s: SimState) => void): void;
   setPinnedCue(cue: Cue | null): void;
   getPinnedCue(): Cue | null;
@@ -68,7 +70,13 @@ export function mountDebugMenu(api: DebugBridge) {
         <div style="margin-bottom:6px;"><b>Teleport</b>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
             ${RING.map((d) => `<button data-d="tp" data-v="${d}" style="${btnStyle}${s.at === d ? 'background:#3fa796;' : ''}">${d.replace('_bazaar', '').replace('_quarter', '')}</button>`).join('')}
-            <button data-d="guild" style="${btnStyle}background:#b0722a;">Guild Interior</button>
+          </div>
+        </div>
+        <div style="margin-bottom:6px;"><b>Homes &amp; Interiors</b>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
+            ${HOME_LADDER.map((h) => `<button data-d="enter" data-v="home" data-home="${h}" style="${btnStyle}${s.home === h ? 'background:#3fa796;' : ''}">${h}</button>`).join('')}
+            ${(['guild', 'tavern', 'warehouse', 'foreign_house', 'palace_hall'] as const).map((k) => `<button data-d="enter" data-v="${k}" style="${btnStyle}background:#b0722a;">${k}</button>`).join('')}
+            <button data-d="chest" style="${btnStyle}">Fill Chest</button>
           </div>
         </div>
         <div style="margin-bottom:6px;"><b>State Boosts</b>
@@ -116,7 +124,8 @@ export function mountDebugMenu(api: DebugBridge) {
       api.showStory();
     }
     else if (cmd === 'tp') api.teleport(val as DistrictId);
-    else if (cmd === 'guild') api.enterGuild();
+    else if (cmd === 'enter') api.enter(val as InteriorKind, el.dataset.home as HomeId | undefined);
+    else if (cmd === 'chest') api.mutate((s) => { s.chest = { betel: 8, pepper: 12, textile: 4, porcelain: 4, gem: 1, horse: 0 }; });
     else if (cmd === 'cash') api.mutate((s) => { s.cash += Number(val); });
     else if (cmd === 'mary') api.mutate((s) => { s.maryada = Math.min(100, s.maryada + Number(val)); });
     else if (cmd === 'watches') api.mutate((s) => { s.watches = 4; });

@@ -23,12 +23,12 @@ function vacantPitch(): THREE.Group {
 
 export interface CityRig {
   group: THREE.Group;
-  /** what stands on each pitch now: solid things the trader can be hidden behind */
-  stands: THREE.Object3D[];
+  /** stands and homes: solid things the trader can be hidden behind */
+  solid: THREE.Object3D[];
   update(dt: number, elapsed: number, state: SimState): void;
 }
 
-/** Everything that comes and goes as the city grows: scaffolding, festival arches and the trader's own stands. */
+/** Everything that comes and goes as the city grows: scaffolding, festival arches, the trader's own stands, and the flag over the house they rent. */
 export function buildCity(): CityRig {
   const group = new THREE.Group();
   group.name = 'living_city';
@@ -70,9 +70,21 @@ export function buildCity(): CityRig {
     return { at: p.id as DistrictId, shown, marker, looks, look: '', k: -1 };
   });
 
+  const homes = PLACES.filter((p) => p.m === 'house_residence').map((p) => {
+    const obj = buildModel(p.m, { variant: p.variant! });
+    obj.name = `home:${p.id}`;
+    obj.position.set(p.x, 0, p.z);
+    obj.rotation.y = p.ry ?? 0;
+    const marker = createMarkerSprite('door');
+    marker.position.y = CATALOG.house_residence.h + 0.85;
+    obj.add(marker);
+    group.add(obj);
+    return { id: p.id, obj, marker, banner: obj.getObjectByName('banner')! };
+  });
+
   return {
     group,
-    stands: pitches.map((p) => p.shown),
+    solid: [...pitches.map((p) => p.shown), ...homes.map((h) => h.obj)],
     update(dt, elapsed, state) {
       const tier = cityTier(state);
       for (const p of props) {
@@ -93,6 +105,11 @@ export function buildCity(): CityRig {
         p.marker.visible = standOpen(state, p.at);
         p.marker.position.y = CATALOG.player_stand.h + 0.85 + Math.sin(elapsed * 3 + p.shown.id) * 0.18;
         p.marker.rotation.y = elapsed * 1.6;
+      }
+      for (const h of homes) {
+        h.banner.visible = h.id === state.home;
+        h.banner.rotation.z = Math.sin(elapsed * 2) * 0.06;
+        h.marker.rotation.y = elapsed * 1.6;
       }
       swaying.forEach(({ part, rest }, i) => { part.rotation.x = rest + Math.sin(elapsed * 1.7 + i) * 0.09; });
     },

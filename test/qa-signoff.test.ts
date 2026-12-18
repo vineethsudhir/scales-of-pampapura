@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { C, RING, WORKER } from '../src/sim/data.ts';
+import { C, HOMES, RING, WORKER } from '../src/sim/data.ts';
 import { createGame, dailyCost, dispatch } from '../src/sim/engine.ts';
 import type { SimState } from '../src/sim/engine.ts';
 import { PlayerController } from '../src/engine/player.ts';
@@ -101,7 +101,7 @@ test('P1-4 walkout: only a slow day without tomorrow’s wages + living in reser
     const s = rich(seed, { cash, maryada: 50, cart: 0, workers: ['porter'] });
     const ended = dispatch(s, { t: 'endDay' }).find((e) => e.t === 'dayEnded')!;
     const net = ended.payroll[0]!.net;
-    const reserve = C.living + (net < 0 ? WORKER.porter.dailyWage : 0);
+    const reserve = HOMES.loft.rent + (net < 0 ? WORKER.porter.dailyWage : 0);
     const expected = cash + net < reserve;
     assert.equal(ended.walkout, expected);
     assert.equal(s.workers.length, expected ? 0 : 1);

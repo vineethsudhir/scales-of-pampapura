@@ -282,7 +282,7 @@ const gateway: ModelBuilder = ({ variant = 'talarigatta', seed } = {}) => {
   return k.finish('gateway_zigzag'); // the working toll bar lives in world/barricades.ts
 };
 
-function entrance(k: Kit, w: number, h: number, y: number, z: number, carved: boolean) {
+function entrance(k: Kit, w: number, h: number, y: number, z: number, carved: boolean, double = false) {
   const door = new Kit();
   k.box(w + .44, h + .23, .21, 'woodDark', { y, z });
   for (let i = 0; i < 8; i++) {
@@ -292,8 +292,12 @@ function entrance(k: Kit, w: number, h: number, y: number, z: number, carved: bo
       for (const cy of [.63, 1.84]) door.box(.16, .16, .1, 'ochre', { x, y: cy, z: .09, rz: Math.PI / 4 });
     }
   }
-  for (const cy of [.26, h - .4]) door.box(w, .16, .1, carved ? 'woodDark' : 'iron', { x: w / 2, y: cy, z: .11 });
-  door.ball(.13, 'gold', { x: w - .21, y: h / 2, z: .13 }, 0);
+  for (const cy of [.26, h - .4]) {
+    for (const x of double ? [w / 4, w * .75] : [w / 2])
+      door.box(double ? w / 2 - .08 : w, .16, .1, carved ? 'woodDark' : 'iron', { x, y: cy, z: .11 });
+  }
+  if (double) door.box(.08, h, .1, 'woodDark', { x: w / 2, z: .12 });
+  for (const x of double ? [w / 2 - .18, w / 2 + .18] : [w - .21]) door.ball(.13, 'gold', { x, y: h / 2, z: .13 }, 0);
   k.part('door', door, { x: -w / 2, y, z: z + .19 });
 }
 
@@ -352,6 +356,132 @@ const warehouse: ModelBuilder = () => {
   }
   return k.finish('warehouse');
 };
+
+// The front arcade stands ahead of the recessed door. Hang the movable
+// signs at the lip of the porch so they're visible from above the street.
+function streetHouse(id: 'house_residence' | 'tavern_inn' | 'foreign_house'): ModelBuilder {
+  return ({ variant = 'loft' } = {}) => {
+    const { w, d } = CATALOG[id], k = new Kit(), sign = new Kit();
+    const inn = id === 'tavern_inn', trade = id === 'foreign_house';
+    const home = id === 'house_residence';
+    const loft = home && variant === 'loft', canal = home && variant === 'canal';
+    const town = home && variant === 'townhouse', noble = home && variant === 'haveli';
+    const front = d / 2, z = front - .54, bay = (w - 1.2) / 3, h = trade ? 3.8 : loft ? 3.55 : 3.1;
+    const stone = noble || town ? 'graniteLight' : 'plaster';
+    k.box(w - .2, .24, d - .2, 'graniteDark').box(w, .12, d, 'dressedStone', { y: .24 });
+    if (canal) {
+      // Four tiled wings enclose an open light well.
+      for (const s of sides) {
+        k.box(1.6, h - .36, 3.3, stone, { x: s * 1.85, y: .36, z: -.55 })
+          .box(2.1, h - .36, .82, stone, { y: .36, z: -.55 + s * 1.24 })
+          .prism([[-1, 0], [0, .72], [1, 0]], d, 'terracotta', { x: s * 2, y: h })
+          .prism([[-.8, 0], [0, .56], [.8, 0]], 4, 'terracotta', { y: h, z: s * 1.7, ry: quarterTurn });
+        for (let i = -4; i <= 4; i++) {
+          k.box(.08, .08, .9, 'graniteRust', { x: i * .48, y: h + .26, z: s * 2.08, rx: s * .61 })
+            .box(1.14, .08, .08, 'graniteRust', { x: s * 2.47, y: h + .34, z: i * .54, rz: -s * .62 });
+        }
+      }
+    } else {
+      k.box(w - .7, h - .36, d - 1.7, stone, { y: .36, z: -.55 })
+        .box(w, .16, d, town || loft ? 'woodDark' : 'graniteRust', { y: h });
+    }
+    entrance(k, trade ? 2 : 1.32, trade ? 2.65 : 2.1, .36, front - 1.36, town || trade, trade);
+    for (const s of sides) {
+      const x = s * bay;
+      k.box(.9, 1.16, .12, 'woodDark', { x, y: 1.2, z: z - .84 })
+        .box(1.1, .12, .24, 'wood', { x, y: 1.08, z: z - .8 });
+      for (const i of [-1, 0, 1]) k.box(.08, 1.16, .1, 'wood', { x: x + i * .24, y: 1.2, z: z - .76 });
+      if (!loft) {
+        for (const cx of [x / 2, x * 1.5]) {
+          pillar(k, cx, .36, z, h - .36, 'granite');
+          k.box(.44, .15, .44, 'graniteRust', { x: cx, y: h - .56, z });
+        }
+      }
+      if (town) lamp(k, x / 2, 1.3, z + .28);
+    }
+    if (trade || noble) {
+      for (const x of [-bay, 0, bay]) {
+        k.prism(noble
+          ? [[-1, 0], [-.8, .32], [-.63, .33], [-.5, .55], [-.31, .55], [0, .75], [.31, .55], [.5, .55], [.63, .33], [.8, .32], [1, 0], [1, .9], [-1, .9]]
+          : [[-1, 0], [-.7, .45], [0, .85], [.7, .45], [1, 0], [1, 1], [-1, 1]],
+        .42, 'graniteLight', { x, y: h - (noble ? .9 : 1), z, s: [bay / 2, 1, 1] });
+      }
+      k.box(w, .1, d, 'gold', { y: h + .16 }).box(w - .16, .06, d - .16, stone, { y: h + .26 });
+    }
+    if (loft || town || trade) {
+      const y = loft ? 2.66 : h + (town ? .16 : .32), span = loft ? 1.8 : w - .6, x = loft ? 1.5 : 0;
+      const rail = trade ? 'graniteLight' : 'wood';
+      if (loft) k.box(span, .14, 1.2, rail, { x, y: y - .14, z: z - .28 })
+        .box(.8, .8, .12, 'woodDark', { x, y, z: z - .84 });
+      k.box(span, .1, .14, rail, { x, y: y + .54, z: z + .24 });
+      const posts = Math.round(span / .4);
+      for (let i = 0; i <= posts; i++) k.box(.1, .54, .1, rail, { x: x + (i / posts - .5) * (span - .1), y, z: z + .24 });
+      if (!loft) {
+        k.box(w - 1, 1.1, d - 2, stone, { y, z: -.6 })
+          .box(w - .4, .18, d - 1, 'graniteRust', { y: y + 1.1, z: -.4 })
+          .box(w - .8, .14, d - 1.4, trade ? 'dressedStone' : 'terracotta', { y: y + 1.28, z: -.4 });
+        for (const x of [-bay, 0, bay]) k.box(.84, .92, .1, 'woodDark', { x, y, z: z - 1.06 })
+          .box(.1, .92, .12, 'wood', { x, y, z: z - 1 });
+      }
+    }
+    if (noble) {
+      k.box(w, .22, 1.2, 'indigo', { y: 3.48, z: 1.82, rx: .25 })
+        .box(4.8, .76, 2.2, stone, { y: 3.42, z: -.88 })
+        .box(5.2, .16, 2.6, 'gold', { y: 4.18, z: -.88 })
+        .box(4.94, .14, 2.34, stone, { y: 4.34, z: -.88 });
+      for (const x of [-bay, 0, bay]) k.box(.84, .5, .1, 'indigo', { x, y: 3.54, z: .24 });
+      for (const x of [-2.3, 2.3]) {
+        for (const dx of [-.34, .34]) for (const dz of [-.34, .34])
+          k.box(.14, .62, .14, stone, { x: x + dx, y: 3.36, z: 1.6 + dz });
+        k.box(1.26, .12, 1.26, 'gold', { x, y: 3.98, z: 1.6 })
+          .dome(.58, stone, { x, y: 4.1, z: 1.6 })
+          .cone(.1, .16, 'gold', { x, y: 4.62, z: 1.6 });
+      }
+    } else if (town) {
+      for (let i = -4; i <= 4; i++) k.prism([[-.3, 0], [-.19, -.16], [0, -.22], [.19, -.16], [.3, 0], [.3, .16], [-.3, .16]], .18,
+        'graniteLight', { x: .6 * i, y: 4.36, z: 1.62 });
+    } else if (loft || inn) {
+      // Gable and raised tile seams running down both pitches.
+      const r = front - .04;
+      k.prism([[-r, 0], [0, 1], [r, 0]], w, 'terracotta', { y: h + .16, ry: quarterTurn });
+      if (inn) k.box(w, .16, .26, 'graniteRust', { y: h + 1.1 });
+      for (let i = -5; i <= 5; i++) for (const s of sides)
+        k.box(.09, .08, Math.hypot(r, 1), 'graniteRust', { x: i * w / 11, y: h + .64, z: s * r / 2, rx: s * Math.atan(1 / r) });
+    }
+    if (inn) {
+      for (const x of [1.55, 2.3]) {
+        jar(k, x, .36, z, false);
+        k.box(.14, .42, .46, 'woodDark', { x: -x, y: .36, z });
+      }
+      k.box(1.44, .14, .54, 'wood', { x: -1.92, y: .78, z });
+      lamp(sign, 0, -.8, 0);
+      sign.box(.06, .5, .06, 'gold', { y: -.5 }).cone(.32, .2, 'gold', { y: -.44 });
+      k.part('lantern', sign, { y: h, z: z + .2 });
+    } else {
+      if (trade) {
+        for (const y of [.36, 1]) k.box(1, .64, .8, 'wood', { x: -bay, y, z })
+          .box(.5, .46, .82, 'cream', { x: -bay, y: y + .09, z })
+          .box(.22, .22, .84, 'porcelainBlue', { x: -bay, y: y + .16, z, rz: .78 });
+        k.cyl(.38, .38, 1.36, 'rose', { x: bay - .68, y: .74, z, rz: -quarterTurn });
+        for (const s of sides) k.cyl(.4, .4, .1, 'gold', { x: bay + s * .46, y: .74, z, rz: -quarterTurn })
+          .box(.08, 1.3, .84, 'woodDark', { x: -bay + s * .38, y: .36, z });
+      } else if (loft) {
+        for (const x of [1.8, 2.3]) k.box(.09, 2.52, .09, 'wood', { x, y: .36, z: 2.37 });
+        for (let i = 0; i < 7; i++) k.box(.56, .08, .1, 'woodDark', { x: 2.05, y: .6 + i * .32, z: 2.37 });
+      } else if (canal) {
+        k.cyl(.36, .22, .56, 'terracotta', { x: bay, y: .36, z });
+        for (let i = -2; i <= 2; i++) k.ball(.72, i % 2 ? 'leaf' : 'leafDark',
+          { x: bay - i * .2, y: 1.28, z, rz: i * .56, s: [.22, 1, .34] }, 0);
+      }
+      sign.prism([[-.4, 0], [0, -.96], [.4, 0]], .08, trade ? 'porcelainBlue' : 'ochre')
+        .box(.88, .1, .12, 'gold').box(.22, .22, .1, 'gold', { x: .11, y: -.48, rz: .78 });
+      k.part(trade ? 'crest' : 'banner', sign, { y: h - .1, z: front - .08 });
+    }
+    const root = k.finish(id);
+    if (home) root.getObjectByName('banner')!.visible = false;
+    return root;
+  };
+}
 
 const scaffold: ModelBuilder = () => {
   const k = new Kit();
@@ -462,6 +592,9 @@ export const MARKET: BuilderMap<MarketId> = {
   wall_segment: wall,
   guild_hall: guildHall,
   warehouse,
+  house_residence: streetHouse('house_residence'),
+  tavern_inn: streetHouse('tavern_inn'),
+  foreign_house: streetHouse('foreign_house'),
   tier_scaffold: scaffold,
   imperial_banner_arch: arch,
   player_stand: stand,

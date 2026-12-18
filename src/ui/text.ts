@@ -1,5 +1,5 @@
-import { CHOICES, DEEDS, FEATURE, GOOD, GOODS, OPENS_AT, RING } from '../sim/data.ts';
-import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, Path, Pricing, StandKind, Tally, Tier } from '../sim/data.ts';
+import { CHOICES, DEEDS, FEATURE, GOOD, GOODS, HOMES, OPENS_AT, RING } from '../sim/data.ts';
+import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, HomeId, Path, Pricing, StandKind, Tally, Tier } from '../sim/data.ts';
 import { levelGoals, pathOf } from '../sim/engine.ts';
 import type { Ending, Goal, InsightId, SimState } from '../sim/engine.ts';
 
@@ -52,6 +52,23 @@ export const CALLOUTS = ['A fair corner. I open!', 'My ship paid for bigger corn
 export const PRICING_INFO: Record<Pricing, { icon: string; name: string }> = {
   volume: { icon: '⚡', name: 'Volume' }, fair: { icon: '⚖', name: 'Fair' }, luxury: { icon: '✨', name: 'Luxury' },
 };
+
+export const HOME_INFO: Record<HomeId, { name: string; line: string }> = {
+  loft: { name: 'Pilgrims’ Loft', line: 'A mat, a lamp, and Virupaksha’s bells for a clock.' },
+  canal: { name: 'Canal House', line: 'Cool walls by the water, and a chest with a lock.' },
+  townhouse: { name: 'Gem Row Townhouse', line: 'Two floors, a carved door, and neighbours who bow first.' },
+  haveli: { name: 'Royal Haveli', line: 'A courtyard, a swing, and the palace drums at dusk.' },
+};
+/** Heard at the Traveler's Table, one a day. */
+export const GOSSIP: readonly string[] = [
+  'A Persian swears this city is bigger than Rome. Nobody here has seen Rome.',
+  'The elephants get breakfast before the ministers. They also complain less.',
+  'Honna sold the same river fish twice before noon.',
+  'Dom Gaspar’s parrot now bargains better than Dom Gaspar.',
+  'Somebody paid in pepper at the bath-house. Everyone sneezed.',
+  'The stone chariot does not roll. Pilgrims push it every year.',
+  'A Nayaka lost his sandals at the temple and left with better ones.',
+];
 
 export const EVENT_TEXT: Record<string, { rumour: string; happened: string }> = {
   monsoon_flood: { rumour: 'Heavy clouds over the Ghats: betel may run short.', happened: 'The Ghats flooded, and betel is dear everywhere!' },
@@ -264,6 +281,7 @@ export const levelOpens = (level: number): string[] => level === 1 ? [] : [
   ...RING.filter((d) => OPENS_AT[d] === level).map((d) => `🔓 ${DISTRICT_NAME[d].split(' &')[0]}`),
   ...GOODS.filter((g) => GOOD[g].level === level).map((g) => `${GOOD_INFO[g].icon} ${GOOD_INFO[g].name}`),
   ...(Object.keys(FEATURE_CHIP) as Feature[]).filter((f) => FEATURE[f] === level).map((f) => FEATURE_CHIP[f]!),
+  ...(HOMES.canal.level === level ? ['🏠 Homes'] : []),
 ];
 
 export const ENDING_TEXT: Record<Ending, { badge: string; title: string; story: string; rich?: string; history: string }> = {
@@ -336,6 +354,11 @@ export const REFUSAL_TEXT: Record<string, string> = {
   pledge: 'You pledged fair prices to the guild.',
   deed_done: 'Done for today.',
   deed_away: 'You must be there.',
+  home_owned: 'You live here already.',
+  home_full: 'Too much in store. Sell some first.',
+  chest_none: 'The loft has no chest. Rent a better home.',
+  chest_horse: 'A warhorse will not go in a chest.',
+  chest_full: 'The chest is full.',
   porter: 'No daylight left.',
   nightRun: 'No daylight left.',
   seat: 'The court is not ready for you.',

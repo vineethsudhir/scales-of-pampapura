@@ -12,6 +12,7 @@ export type LandscapeId =
 export type MarketId =
   | 'bazaar_mandapa' | 'stall_spice' | 'stall_gem' | 'stall_horse' | 'stall_porcelain' | 'stall_textile'
   | 'stall_betel' | 'gateway_zigzag' | 'wall_segment' | 'guild_hall' | 'warehouse'
+  | 'house_residence' | 'tavern_inn' | 'foreign_house'
   | 'tier_scaffold' | 'imperial_banner_arch' | 'player_stand';
 export type CharacterId =
   | 'player_trader' | 'npc_portuguese' | 'npc_italian' | 'npc_persian' | 'npc_guild_elder'

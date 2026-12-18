@@ -1,5 +1,5 @@
-import { C, CARTS, CHOICES, DEEDS, EVENTS, FEATURE, GATED_EDGES, GOOD, GOODS, LEVELS, MULT, OPENS_AT, PRICING, RING, STANDS, TIER_AT, WORKER } from './data.ts';
-import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, Footfall, GoodId, Mark, Path, Pricing, Tally, Tier, WorkerId } from './data.ts';
+import { C, CARTS, CHOICES, DEEDS, EVENTS, FEATURE, GATED_EDGES, GOOD, GOODS, HOMES, LEVELS, MULT, OPENS_AT, PRICING, RING, STANDS, TAVERN_AT, TIER_AT, WAREHOUSE_AT, WORKER } from './data.ts';
+import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, Footfall, GoodId, HomeId, Mark, Path, Pricing, Tally, Tier, WorkerId } from './data.ts';
 
 export type Ending = 'banished' | 'chandragiri' | 'vesuvius' | 'council';
 export type InsightId =
@@ -13,10 +13,12 @@ export interface WorkerReport { worker: WorkerId; revenue: number; wage: number;
 /** A stand the trader holds. A pledge made in the tender fixes its prices at 'fair'. */
 export interface Stand { mode: Pricing; paid: number; pledge?: true }
 export interface StandReport { at: DistrictId; take: number; dues: number; net: number }
+/** What a cup of tea at the tavern bought: today's real price somewhere else. */
+export interface Tip { good: GoodId; at: DistrictId; price: number }
 
 /** Plain JSON. No classes, no functions, no Dates: save === JSON.stringify(state). */
 export interface SimState {
-  version: 5; rng: number; day: number; watches: number; at: DistrictId;
+  version: 6; rng: number; day: number; watches: number; at: DistrictId;
   /** 1 to 20: the one number that opens districts, panels, goods and story. */
   level: number;
   /** one story choice per crossroads, oldest first */
@@ -38,6 +40,13 @@ export interface SimState {
   bids: DistrictId[];
   /** the open-outcry sale in progress; the rival stops at `cap`, which the UI must never reveal */
   auction: { at: DistrictId; high: number; cap: number } | null;
+  /** the one residence the trader rents; its deposit is HOMES[home].deposit */
+  home: HomeId;
+  /** goods in store, safe from rot, guards and thieves */
+  chest: Record<GoodId, number>;
+  /** today's tavern tip; a second cup waits until tomorrow */
+  tip: Tip | null;
+  /** avgCost covers cart and chest together */
   inv: Record<GoodId, number>; avgCost: Record<GoodId, number>; profit: Record<GoodId, number>;
   /** log-price deviation from structural price, [good][RING index] */
   x: Record<GoodId, number[]>;
@@ -59,6 +68,9 @@ export type Command =
   | { t: 'tender'; bid: 0 | 1 | 2; pledge: boolean }
   | { t: 'pricing'; at: DistrictId; mode: Pricing }
   | { t: 'closeStand'; at: DistrictId }
+  | { t: 'rentHome'; id: HomeId }
+  | { t: 'stash' | 'unstash'; good: GoodId; qty: number }
+  | { t: 'tea' }
   | { t: 'repay' | 'upgradeCart' | 'endow' | 'acceptContract' | 'deliverContract' | 'endDay' }
   | { t: 'porter' | 'nightRun' | 'acceptSeat' | 'acceptVoyage' };
 
@@ -74,6 +86,9 @@ export type SimEvent =
   | { t: 'stand'; at: DistrictId; open: boolean; coin: number }
   | { t: 'tender'; at: DistrictId; won: boolean; mine: number; rivals: number[] }
   | { t: 'outbid' | 'walkedAway'; at: DistrictId }
+  | { t: 'home'; id: HomeId; coin: number }
+  | { t: 'stashed'; good: GoodId; qty: number; to: 'chest' | 'cart' }
+  | { t: 'tip'; tip: Tip }
   | { t: 'dayEnded'; costs: number; spoiled: Partial<Record<GoodId, number>>; payroll: WorkerReport[]; stands: StandReport[]; walkout: boolean }
   | { t: 'defaulted' } | { t: 'destitute' }
   | { t: 'news'; event: string; happened: boolean } | { t: 'rumour'; event: string }
@@ -94,11 +109,12 @@ const clampM = (v: number) => Math.max(0, Math.min(100, v));
 
 export function createGame(seed: number): SimState {
   const s: SimState = {
-    version: 5, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
+    version: 6, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
     level: 1, choices: [], seen: ['hampi_bazaar'], workedCount: 0, boughtCount: 0, soldCount: 0, deeds: [],
     cash: C.startCash, maryada: C.startMaryada, heat: 0, cart: 0, gifts: 0, defaults: 0,
     destitute: false, traded: false,
     workers: [], stands: {}, bids: [], auction: null,
+    home: 'loft', chest: perGood(() => 0), tip: null,
     inv: perGood(() => 0), avgCost: perGood(() => 0), profit: perGood(() => 0), x: perGood(() => RING.map(() => 0)),
     loan: null,
     contract: null, board: null, rumour: null, insights: [], ending: null,
@@ -128,10 +144,14 @@ export const buyPrice = (s: SimState, g: GoodId, d: DistrictId = s.at) =>
 /** Sells price AFTER their own impact. Without this, buy-then-sell on the spot is free money. */
 export const sellPrice = (s: SimState, g: GoodId, d: DistrictId = s.at) =>
   Math.max(1, Math.floor(midPrice(s, g, d) * Math.exp(-GOOD[g].impact) * (1 - C.spread)));
-export const load = (s: SimState) => GOODS.reduce((a, g) => a + s.inv[g] * GOOD[g].weight, 0);
+export const load = (s: Pick<SimState, 'inv'>) => GOODS.reduce((a, g) => a + s.inv[g] * GOOD[g].weight, 0);
 export const cargoValue = (s: SimState) => GOODS.reduce((a, g) => a + s.inv[g] * GOOD[g].base, 0);
+/** Room a unit takes up in the chest: its load, or a lockbox for a gem. */
+export const bulk = (g: GoodId) => GOOD[g].weight || C.gemBulk;
+export const chestLoad = (s: Pick<SimState, 'chest'>) => GOODS.reduce((a, g) => a + s.chest[g] * bulk(g), 0);
+const chestValue = (s: SimState) => GOODS.reduce((a, g) => a + s.chest[g] * GOOD[g].base, 0);
 export const netWorth = (s: SimState) =>
-  Math.round(s.cash + cargoValue(s) * 0.9 + CARTS[s.cart]!.price * 0.5 - (s.loan?.owed ?? 0)
+  Math.round(s.cash + (cargoValue(s) + chestValue(s)) * 0.9 + HOMES[s.home].deposit + CARTS[s.cart]!.price * 0.5 - (s.loan?.owed ?? 0)
     + RING.reduce((a, d) => a + standValue(s, d), 0));
 export const ringDistance = (a: DistrictId, b: DistrictId) => {
   const k = Math.abs(ix(a) - ix(b));
@@ -225,20 +245,23 @@ export const creditLimit = (s: SimState) =>
   !featureUnlocked(s, 'credit') || s.loan || s.defaults >= 2 ? 0 : Math.floor(Math.max(100, netWorth(s)) * (0.5 + s.maryada / 100));
 export const endowCost = (s: SimState) => 50 * 2 ** s.gifts;
 export const payrollCost = (s: SimState) => s.workers.reduce((a, w) => a + WORKER[w].dailyWage, 0);
-export const dailyCost = (s: SimState) => C.living + CARTS[s.cart]!.upkeep + s.inv.horse * C.horseFeed;
+export const dailyCost = (s: SimState) => HOMES[s.home].rent + CARTS[s.cart]!.upkeep + s.inv.horse * C.horseFeed;
 export const workWage = (s: SimState) =>
   (s.at === 'pan_supari' || s.at === 'vitthala_bazaar' ? C.workWage + 4 : C.workWage) + CARTS[s.cart]!.workBonus;
 
 export const visibleGoods = (s: SimState): readonly GoodId[] => GOODS.filter((g) => s.level >= GOOD[g].level);
 
-export function buyBlock(s: SimState, g: GoodId): string | null {
+/** Whether one more unit goes on the cart. */
+function fits(s: Pick<SimState, 'cart' | 'inv'>, g: GoodId): boolean {
   const c = CARTS[s.cart]!;
+  return g === 'horse' ? s.inv.horse < c.horses : g === 'gem' ? s.inv.gem < c.gems : load(s) + GOOD[g].weight <= c.cap;
+}
+export function buyBlock(s: SimState, g: GoodId): string | null {
   if (s.level < GOOD[g].level) return 'level_locked';
   if (GOOD[g].importOnly && s.at !== 'vitthala_bazaar') return 'vitthala_only';
   if (s.maryada < GOOD[g].minMaryada) return 'licence';
   if (s.cash < buyPrice(s, g)) return 'cash';
-  if (g === 'horse' ? s.inv.horse >= c.horses : g === 'gem' ? s.inv.gem >= c.gems : load(s) + GOOD[g].weight > c.cap) return 'capacity';
-  return null;
+  return fits(s, g) ? null : 'capacity';
 }
 
 export function hireBlock(s: SimState, w: WorkerId): string | null {
@@ -256,6 +279,50 @@ export function deedBlock(s: SimState, id: DeedId): string | null {
   if (s.deeds.includes(id)) return 'deed_done';
   if (s.watches < d.watches) return 'no_watches';
   return s.cash + d.coin < 0 ? 'cash' : null;
+}
+
+// ---------- home, chest and tavern ----------
+/** Cart and chest after a move: what the new chest cannot hold goes onto the cart. null when the cart cannot take it either. */
+function repack(s: SimState, id: HomeId): Pick<SimState, 'inv' | 'chest'> | null {
+  const t = { cart: s.cart, inv: { ...s.inv }, chest: { ...s.chest } };
+  for (let over; (over = chestLoad(t) - HOMES[id].chest) > 0;) {
+    // gems first, for they weigh nothing on the cart; then the largest piece that is not more than needed
+    const size = (g: GoodId) => (g === 'gem' ? -99 : bulk(g) <= over! ? -bulk(g) : bulk(g));
+    const g = GOODS.filter((k) => t.chest[k] > 0 && fits(t, k)).sort((a, b) => size(a) - size(b))[0];
+    if (!g) return null;
+    t.chest[g]--; t.inv[g]++;
+  }
+  return { inv: t.inv, chest: t.chest };
+}
+/** Why the trader cannot move in here now. */
+export function homeBlock(s: SimState, id: HomeId): string | null {
+  const h = HOMES[id];
+  if (s.home === id) return 'home_owned';
+  if (s.level < h.level) return 'level_locked';
+  if (s.at !== h.at) return 'deed_away';
+  if (s.cash + HOMES[s.home].deposit < h.deposit) return 'cash';
+  return repack(s, id) ? null : 'home_full';
+}
+/** Why the chest cannot be opened here: it stands at home, and the warehouse keeps a second door to it. */
+export function chestBlock(s: SimState): string | null {
+  if (s.at !== HOMES[s.home].at && s.at !== WAREHOUSE_AT) return 'deed_away';
+  return HOMES[s.home].chest ? null : 'chest_none';
+}
+export function teaBlock(s: SimState): string | null {
+  return s.at !== TAVERN_AT ? 'deed_away' : s.tip ? 'deed_done' : s.cash < C.tea ? 'cash' : null;
+}
+/** The best price on the road today for something the trader holds or may buy here. A fact, never tomorrow's secret. */
+export function bestPrice(s: SimState): Tip {
+  let best: Tip = { good: 'pepper', at: 'hampi_bazaar', price: 0 }, top = 0;
+  for (const good of visibleGoods(s)) {
+    if (!s.inv[good] && (GOOD[good].importOnly || s.maryada < GOOD[good].minMaryada)) continue;
+    for (const at of RING) {
+      if (at === s.at || districtBlock(s, at)) continue;
+      const price = sellPrice(s, good, at), gain = price / (s.inv[good] ? Math.max(1, s.avgCost[good]) : buyPrice(s, good));
+      if (gain > top) { top = gain; best = { good, at, price }; }
+    }
+  }
+  return best;
 }
 
 // ---------- the six bazaar stands ----------
@@ -431,12 +498,44 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
       out.push({ t: 'stand', at: c.at, open: false, coin });
       break;
     }
+    case 'rentHome': {
+      const blk = homeBlock(s, c.id);
+      if (blk) return no(blk);
+      const coin = HOMES[s.home].deposit - HOMES[c.id].deposit;
+      Object.assign(s, repack(s, c.id));
+      s.cash += coin; s.home = c.id;
+      out.push({ t: 'home', id: c.id, coin });
+      break;
+    }
+    case 'stash':
+    case 'unstash': {
+      const g = c.good, store = c.t === 'stash';
+      const blk = chestBlock(s) ?? (g === 'horse' ? 'chest_horse' : null);
+      if (blk) return no(blk);
+      const [from, to] = store ? [s.inv, s.chest] : [s.chest, s.inv];
+      const room = () => (store ? chestLoad(s) + bulk(g) <= HOMES[s.home].chest : fits(s, g));
+      if (!from[g]) return no('stock');
+      let n = 0;
+      for (; n < c.qty && from[g] > 0 && room(); n++) { from[g]--; to[g]++; }
+      if (!n) return no(store ? 'chest_full' : 'capacity');
+      out.push({ t: 'stashed', good: g, qty: n, to: store ? 'chest' : 'cart' });
+      break;
+    }
+    case 'tea': {
+      const blk = teaBlock(s);
+      if (blk) return no(blk);
+      s.cash -= C.tea;
+      s.tip = bestPrice(s);
+      out.push({ t: 'tip', tip: s.tip });
+      break;
+    }
     case 'buy': {
       let n = 0, total = 0;
       for (; n < c.qty && !buyBlock(s, c.good); n++) {
         const p = buyPrice(s, c.good);
         s.cash -= p; total += p;
-        s.avgCost[c.good] = (s.avgCost[c.good] * s.inv[c.good] + p) / (s.inv[c.good] + 1);
+        const own = s.inv[c.good] + s.chest[c.good];
+        s.avgCost[c.good] = (s.avgCost[c.good] * own + p) / (own + 1);
         s.inv[c.good]++; s.x[c.good][i]! += GOOD[c.good].impact;
       }
       if (!n) return no(buyBlock(s, c.good) ?? 'qty');
@@ -571,9 +670,15 @@ function caught(s: SimState, out: SimEvent[]) {
   out.push({ t: 'caught', fine });
   if (s.cash < fine) finish(s, 'banished', out); else s.cash -= fine;
 }
-function liquidate(s: SimState, need: number) {
-  for (const g of [...GOODS].sort((a, b) => GOOD[b].base - GOOD[a].base))
-    while (s.inv[g] > 0 && s.cash < need) { s.inv[g]--; s.cash += Math.floor(GOOD[g].base * 0.7); }
+/** Cart goods go first, then the chest, the home, the stands and last the cart itself. */
+function liquidate(s: SimState, need: number, out: SimEvent[]) {
+  for (const store of [s.inv, s.chest]) for (const g of [...GOODS].sort((a, b) => GOOD[b].base - GOOD[a].base))
+    while (store[g] > 0 && s.cash < need) { store[g]--; s.cash += Math.floor(GOOD[g].base * 0.7); }
+  if (s.cash < need && s.home !== 'loft') { // the chest is empty by now
+    const coin = HOMES[s.home].deposit;
+    s.cash += coin; s.home = 'loft';
+    out.push({ t: 'home', id: 'loft', coin });
+  }
   for (const d of RING) if (s.stands[d] && s.cash < need) { s.cash += standValue(s, d); delete s.stands[d]; }
   while (s.cart > 0 && s.cash < need) { s.cash += Math.floor(CARTS[s.cart]!.price * 0.5); s.cart--; }
 }
@@ -602,7 +707,8 @@ function endDay(s: SimState, out: SimEvent[]) {
   }
   // ... and the bazaar stands, the same way: takings swing, dues do not
   const stands: StandReport[] = [];
-  let goodwill = s.traded ? 1 : 0; // a day of honest profit is remembered, and so is every fairly priced stand
+  // a good address is noticed every night, so is a day of honest profit, and so is every fairly priced stand
+  let goodwill = HOMES[s.home].maryada + (s.traded ? 1 : 0);
   for (const at of RING) {
     const own = s.stands[at];
     if (!own) continue;
@@ -614,7 +720,7 @@ function endDay(s: SimState, out: SimEvent[]) {
     stands.push({ at, take, dues, net });
     if (kind === 'rent' || net < 0) learn(s, 'fixed_overhead', out);
   }
-  // A slow day with no reserve for tomorrow's wages + living: workers quit and Maryada drops!
+  // A slow day with no reserve for tomorrow's wages + rent: workers quit and Maryada drops!
   const slowDay = payroll.some((p) => p.net < 0);
   if (slowDay) learn(s, 'employer_risk', out);
   const walkout = s.workers.length > 0 && s.cash < dailyCost(s) + (slowDay ? payrollCost(s) : 0);
@@ -624,7 +730,7 @@ function endDay(s: SimState, out: SimEvent[]) {
     learn(s, 'liquidity_vs_solvency', out);
   }
 
-  // 2 living & upkeep costs
+  // 2 rent & upkeep costs
   const costs = dailyCost(s);
   if (s.cash < costs && netWorth(s) > 0) learn(s, 'liquidity_vs_solvency', out);
   s.cash -= costs;
@@ -646,7 +752,7 @@ function endDay(s: SimState, out: SimEvent[]) {
     if (s.day >= s.loan.dueDay) {
       if (s.cash >= s.loan.owed) settleLoan(s, out);
       else {
-        liquidate(s, s.loan.owed);
+        liquidate(s, s.loan.owed, out);
         const short = s.cash < s.loan.owed;
         s.cash = short ? 0 : s.cash - s.loan.owed;
         s.loan = null; s.defaults++; s.maryada = clampM(s.maryada - 25);
@@ -655,7 +761,7 @@ function endDay(s: SimState, out: SimEvent[]) {
       }
     }
   }
-  if (s.cash < 0) { liquidate(s, 0); if (s.cash < 0) { s.cash = 0; s.destitute = true; } }
+  if (s.cash < 0) { liquidate(s, 0, out); if (s.cash < 0) { s.cash = 0; s.destitute = true; } }
   if (s.contract && s.day >= s.contract.byDay) { s.contract = null; s.maryada = clampM(s.maryada - 8); }
   if (s.destitute && s.cash + cargoValue(s) >= C.recoverAt) s.destitute = false;
   if (s.destitute) {
@@ -665,7 +771,7 @@ function endDay(s: SimState, out: SimEvent[]) {
   }
   if (s.day >= C.days) return finish(s, 'chandragiri', out);
 
-  s.day++; s.watches = C.watches; s.traded = false; s.deeds = []; s.bids = []; s.auction = null;
+  s.day++; s.watches = C.watches; s.traded = false; s.deeds = []; s.bids = []; s.auction = null; s.tip = null;
   if (s.heat > 0 && s.day % 3 === 0) s.heat--;
   for (const g of GOODS) s.x[g] = s.x[g].map((v) => v * (1 - C.kappa) + gauss(s) * GOOD[g].sigma);
   if (s.rumour) {

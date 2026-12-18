@@ -4,6 +4,7 @@ import { CATALOG } from '../models/catalog.ts';
 import { buildModel } from '../models/index.ts';
 import { MAT } from '../models/kit.ts';
 import { PAL } from '../models/palette.ts';
+import type { HomeId } from '../sim/data.ts';
 import { cityTier } from '../sim/engine.ts';
 import type { SimState } from '../sim/engine.ts';
 import { createGuideRig, createMarkerSprite, createPlayerRig } from './actors.ts';
@@ -13,9 +14,10 @@ import type { CrowdRig } from './crowds.ts';
 import { buildCity } from './city.ts';
 import { buildBarricades } from './barricades.ts';
 import { arrowPoint, guidePoint } from './guide.ts';
-import { buildGuildInterior } from './guildInterior.ts';
-import type { GuildInterior } from './guildInterior.ts';
-import { PLACES } from './layout.ts';
+import { buildInterior } from './interiors.ts';
+import type { Interior } from './interiors.ts';
+import { DOORS, PLACES } from './layout.ts';
+import type { InteriorKind } from './layout.ts';
 import { buildTerrain } from './terrain.ts';
 import type { TerrainRig } from './terrain.ts';
 import { buildScatter } from './scatter.ts';
@@ -43,6 +45,8 @@ const MORNING = new THREE.Color(0xdfd2b8);
 const DUST = new THREE.Color(0xc08a5c);
 const LOW_SUN = new THREE.Color(0xe0a070);
 
+/** Puts the sun far enough out that its shadows cover the whole valley. */
+const SUN_REACH = 1.4;
 /** Height of the trader's head, the part that has to stay in view. */
 const HEAD_Y = 2;
 /** Seconds between checks for a building in front of the trader. */
@@ -51,15 +55,15 @@ const HIDDEN_EVERY = 0.1;
 export interface WorldScene {
   scene: THREE.Scene;
   player: PlayerRig;
-  guildInterior: GuildInterior;
-  setInsideGuild(inside: boolean): void;
+  /** Takes the trader into a room, built on the first visit. null: back outside. */
+  setInside(kind: InteriorKind | null, home?: HomeId): Interior | null;
   update(dt: number, state: SimState, px: number, pz: number, heading: number, speed: number, showGuide?: boolean): void;
 }
 
 export function buildWorld(): WorldScene {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PAL.sand);
-  scene.fog = new THREE.FogExp2(PAL.sand, 0.0014);
+  scene.fog = new THREE.FogExp2(PAL.sand, 0.001);
 
   const hemi = new THREE.HemisphereLight(0xfff1d6, 0x9a6a43, 1.6);
   scene.add(hemi);
@@ -68,8 +72,8 @@ export function buildWorld(): WorldScene {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
-  Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 1, far: 300 });
-  sun.position.set(80, 56, 36);
+  Object.assign(sun.shadow.camera, { left: -128, right: 128, top: 128, bottom: -128, near: 1, far: 420 });
+  sun.position.set(80, 56, 36).multiplyScalar(SUN_REACH);
   scene.add(sun);
 
   const exterior = new THREE.Group();
@@ -88,7 +92,7 @@ export function buildWorld(): WorldScene {
 
   for (let idx = 0; idx < PLACES.length; idx++) {
     const p = PLACES[idx]!;
-    if (p.m === 'player_stand') continue; // city.ts: they change with their owner
+    if (p.m === 'player_stand' || p.m === 'house_residence') continue; // city.ts: they change with their owner
     const g = buildModel(p.m, { seed: p.seed ?? idx + 1, ...(p.variant ? { variant: p.variant } : {}) });
     g.position.set(p.x, 0, p.z);
     g.rotation.y = p.ry ?? 0;
@@ -102,8 +106,8 @@ export function buildWorld(): WorldScene {
       exterior.add(marker);
       markers.push({ obj: marker, baseY: meta.h + 0.75, phase: idx * 0.9 });
       animatedProps.push({ kind: 'npc', obj: g, baseY: 0, phase: idx * 1.1 });
-    } else if (p.m.startsWith('stall_') || p.m === 'guild_hall') {
-      const marker = createMarkerSprite(p.m === 'guild_hall' ? 'guild' : 'stall');
+    } else if (p.m.startsWith('stall_') || (p.m in DOORS && !(p.m in WONDERS))) {
+      const marker = createMarkerSprite(p.m in DOORS ? 'door' : 'stall');
       marker.position.set(p.x, meta.h + 0.85, p.z);
       exterior.add(marker);
       markers.push({ obj: marker, baseY: meta.h + 0.85, phase: idx * 0.7 });
@@ -123,7 +127,7 @@ export function buildWorld(): WorldScene {
 
   const city = buildCity();
   exterior.add(city.group);
-  buildings.push(...city.stands);
+  buildings.push(...city.solid);
 
   // Whoever rents the stand at the foot of Hemakuta also sells garlands at the top
   const garlands = exterior.getObjectByName('garlands')!;
@@ -137,23 +141,21 @@ export function buildWorld(): WorldScene {
   const barricades = buildBarricades();
   exterior.add(barricades.group);
 
-  const guildInterior = buildGuildInterior();
-  scene.add(guildInterior.group);
-
   const player = createPlayerRig();
   scene.add(player.group);
 
   const guide = createGuideRig();
   exterior.add(guide.group);
 
-  let insideGuild = false;
+  const rooms = new Map<string, Interior>();
+  let inside: Interior | null = null;
   const interiorBg = new THREE.Color(0x2a1d18);
 
   const curSky = new THREE.Color(PAL.sand);
   const targetSky = new THREE.Color(PAL.sand);
   const curSun = new THREE.Color(0xffe2b0);
   const targetSun = new THREE.Color(0xffe2b0);
-  const targetSunPos = new THREE.Vector3(80, 56, 36);
+  const targetSunPos = sun.position.clone();
   let elapsed = 0;
 
   const toCamera = new THREE.Vector3(0, Math.sin(PLAY_PITCH), Math.cos(PLAY_PITCH));
@@ -164,19 +166,25 @@ export function buildWorld(): WorldScene {
   return {
     scene,
     player,
-    guildInterior,
-    setInsideGuild(inside: boolean) {
-      insideGuild = inside;
+    setInside(kind, home) {
+      if (inside) scene.remove(inside.group);
+      inside = null;
+      if (kind) {
+        const key = kind === 'home' ? `home:${home}` : kind;
+        inside = rooms.get(key) ?? buildInterior(kind, home);
+        rooms.set(key, inside);
+        scene.add(inside.group);
+      }
       exterior.visible = !inside;
-      guildInterior.group.visible = inside;
+      return inside;
     },
     update(dt: number, state: SimState, px: number, pz: number, heading: number, speed: number, showGuide = true) {
       elapsed += dt;
-      player.sync(state, px, pz, heading, speed, dt);
-      if (insideGuild) {
+      player.sync(state, px, pz, heading, speed, dt, inside !== null);
+      if (inside) {
         player.setHidden(false);
         hiddenIn = 0;
-        guildInterior.update(elapsed);
+        inside.update(elapsed, state);
         scene.background = interiorBg;
         if (scene.fog instanceof THREE.FogExp2) {
           scene.fog.color.copy(interiorBg);
@@ -235,12 +243,12 @@ export function buildWorld(): WorldScene {
       scene.background = curSky;
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(curSky);
-        scene.fog.density += ((tier === 4 ? 0.002 : 0.0011) - scene.fog.density) * blend;
+        scene.fog.density += ((tier === 4 ? 0.0015 : 0.0008) - scene.fog.density) * blend;
       }
       sun.color.copy(curSun);
       sun.intensity += (mood.sunIntensity - sun.intensity) * blend;
       hemi.intensity += (mood.hemiIntensity - hemi.intensity) * blend;
-      targetSunPos.set(...mood.sunPos);
+      targetSunPos.set(...mood.sunPos).multiplyScalar(SUN_REACH);
       sun.position.lerp(targetSunPos, blend);
       MAT.glow.emissiveIntensity += (mood.glowIntensity - MAT.glow.emissiveIntensity) * blend;
     },

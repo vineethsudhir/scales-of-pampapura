@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG } from '../src/models/catalog.ts';
 import type { ModelMeta } from '../src/models/types.ts';
-import { PlayerController } from '../src/engine/player.ts';
-import { BARRIERS, BARRIER_T, DISTRICTS, PLACES, PORTALS, RIVER_Z, TIER_PROPS, WORLD } from '../src/world/layout.ts';
+import { blockedAt, PlayerController } from '../src/engine/player.ts';
+import { buildCrowds } from '../src/world/crowds.ts';
+import { buildScatter } from '../src/world/scatter.ts';
+import { BARRIERS, BARRIER_T, DISTRICTS, DOORS, doorstep, PLACES, PORTALS, RIVER_Z, TIER_PROPS, WORLD } from '../src/world/layout.ts';
 import { RING } from '../src/sim/data.ts';
 
 interface R { id: string; x0: number; x1: number; z0: number; z1: number }
@@ -108,5 +110,34 @@ test('city props: walk-through, clear of walls and buildings, and every arch spa
       const [dx, dz] = [Math.sin(p.ry ?? 0) * k, Math.cos(p.ry ?? 0) * k];
       assert.ok(seen.has(key(Math.round((p.x + dx) * 2) / 2, Math.round((p.z + dz) * 2) / 2)), `${me} is blocked`);
     }
+  }
+});
+
+test('the city is 1.30 to 1.40 times as wide and deep as the old 140 by 132, and walking keeps up', () => {
+  for (const k of [(WORLD.maxX - WORLD.minX) / 140, (WORLD.maxZ - WORLD.minZ) / 132]) assert.ok(k >= 1.3 && k <= 1.4, String(k));
+  const stride = (cart: number) => {
+    const p = new PlayerController('hampi_bazaar'), x = p.x;
+    p.cart = cart;
+    for (let i = 0; i < 30; i++) p.step(1 / 60, 1, 0, 'hampi_bazaar');
+    return (p.x - x) * 2;
+  };
+  const [foot, hand, ox] = [stride(0), stride(1), stride(2)] as [number, number, number];
+  assert.ok(Math.abs(foot / 7.6 - 1.28) < 0.02, `${foot} a second on foot`);
+  assert.ok(hand > foot && ox > hand && ox < foot * 1.1, 'a better cart rolls a little easier');
+});
+
+test('the crowd keeps out of buildings, and no tree hides a front door', () => {
+  const rig = buildCrowds();
+  let inside = 0, all = 0;
+  for (let t = 0; t < 3600; t++) {
+    rig.update(1 / 30, 3);
+    if (t % 10 === 0) for (const { position: { x, z } } of rig.group.children) if (x < WORLD.maxX - 2) { all++; if (blockedAt(x, z)) inside++; }
+  }
+  assert.ok(inside / all < 0.005, `${((100 * inside) / all).toFixed(2)}% of the time in a wall`);
+  const doors = PLACES.filter((p) => p.m in DOORS).map(doorstep);
+  for (const c of buildScatter().children) {
+    if (!/palm/.test(c.name) || !('getMatrixAt' in c)) continue;
+    const { array, count } = (c as unknown as { instanceMatrix: { array: Float32Array; count: number } }).instanceMatrix;
+    for (let i = 0; i < count; i++) for (const [x, z] of doors) assert.ok(Math.hypot(array[i * 16 + 12]! - x, array[i * 16 + 14]! - z) > 2.4, `${c.name} at a door`);
   }
 });

@@ -120,7 +120,7 @@ test('levels: the season is plain JSON and replays the same, choices and all', (
   };
   assert.deepEqual(run(true), run(false));
   assert.equal(run(false).choices.length, 4);
-  assert.match(readFileSync('src/main.ts', 'utf8'), /hampi\.save\.v5/);
+  assert.match(readFileSync('src/main.ts', 'utf8'), /hampi\.save\.v6/);
 });
 
 test('dev: jump to any level 1 to 20 lands on a day that keeps it there', () => {

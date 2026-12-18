@@ -31,7 +31,7 @@ export class InputController {
       else if (k === 'l') handlers.onLedger();
       else if (k === 'k') handlers.onWonders();
       else if (k === 'n') handlers.onEndDay();
-      else if (k === 'escape') handlers.onBack();
+      else if (k === 'escape' || k === 'b') handlers.onBack();
     });
 
     addEventListener('keyup', (e) => {

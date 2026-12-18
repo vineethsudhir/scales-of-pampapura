@@ -1,6 +1,6 @@
 // Balance harness: plays thousands of full runs per skill profile. Run with: npm run balance
 import * as E from '../src/sim/engine.ts';
-import { GOODS, GOOD, MULT, RING, CARTS, C, CHOICES, DEEDS, OPENS_AT, STANDS } from '../src/sim/data.ts';
+import { GOODS, GOOD, HOME_LADDER, HOMES, MULT, RING, CARTS, C, CHOICES, DEEDS, OPENS_AT, STANDS } from '../src/sim/data.ts';
 import type { DeedId, GoodId, DistrictId, Path, Pricing } from '../src/sim/data.ts';
 import { guideGoal } from '../src/world/guide.ts';
 interface Prof {
@@ -48,6 +48,18 @@ function bidForStand(s: E.SimState, p: Prof, D: (c: E.Command) => void) {
     D({ t: bid <= E.standWorth(s, s.at) * 0.75 && s.cash >= bid * 2 ? 'raise' : 'walkAway' });
   }
 }
+/** Climbs the housing ladder when it passes the door: once the deposit is small change, for the chest or the name it brings. */
+function moveHome(s: E.SimState, p: Prof, D: (c: E.Command) => void) {
+  const id = HOME_LADDER.filter((k) => HOMES[k].at === s.at && !E.homeBlock(s, k)).at(-1);
+  if (!id || p.skill < 0.35 || HOMES[id].rent <= HOMES[s.home].rent) return;
+  const wanted = p.rep && s.maryada < C.seatMaryada; // a good address is worth most while a name is still wanted
+  if (s.cash >= HOMES[id].deposit * (wanted ? 2.5 : 8) + 60) D({ t: 'rentHome', id });
+}
+/** Keeps betel out of the night air, and hides the cart's most precious goods, where there is a chest at hand. */
+function useChest(s: E.SimState, p: Prof, D: (c: E.Command) => void, store: boolean) {
+  if (p.skill < 0.6 || E.chestBlock(s)) return;
+  for (const good of store ? (['betel'] as const) : GOODS) if ((store ? s.inv : s.chest)[good]) D({ t: store ? 'stash' : 'unstash', good, qty: 999 });
+}
 /** Fair while a name is still wanted, luxury for golden and feast crowds, volume for the rest. */
 function priceStands(s: E.SimState, p: Prof, D: (c: E.Command) => void) {
   const crowd = E.cityTier(s) === 3 || (s.day >= C.feastFrom && s.day <= C.feastTo);
@@ -63,16 +75,20 @@ function run(seed: number, p: Prof) {
     desp = 0,
     deeds = 0,
     stands = 0,
-    earned = 0;
+    earned = 0,
+    home = 0,
+    spoiled = 0;
   const opened = [0, 0, 0];
   const D = (c: E.Command) => {
     const ev = E.dispatch(s, c);
     for (const e of ev) {
       if (e.t === 'levelUp') OPENINGS.forEach((l, i) => { if (e.level >= l) opened[i] ||= s.day; });
       if (e.t === 'stand') earned += e.coin;
+      if (e.t === 'dayEnded') spoiled += e.spoiled.betel ?? 0;
       if (e.t === 'dayEnded') earned += e.stands.reduce((a, r) => a + r.net, 0);
     }
     stands = Math.max(stands, Object.keys(s.stands).length);
+    home = Math.max(home, HOME_LADDER.indexOf(s.home));
     return ev;
   };
   const ok = (c: E.Command) => D(c)[0]?.t !== 'refused';
@@ -108,6 +124,8 @@ function run(seed: number, p: Prof) {
     while (s.watches > 0 && !s.ending && guard++ < 8) {
       choose(s, R(), p.path);
       if (p.skill >= 0.35) bidForStand(s, p, D);
+      moveHome(s, p, D);
+      useChest(s, p, D, false);
       if (s.at === 'hampi_bazaar' && s.level === 6) D({ t: 'visit', id: 'hemakuta_hill' });
       if (s.at === 'hampi_bazaar' && s.level === 8) D({ t: 'visit', id: 'guild_hall' });
       if (s.at === 'vitthala_bazaar' && s.level === 12) D({ t: 'visit', id: 'musical_hall' });
@@ -198,10 +216,11 @@ function run(seed: number, p: Prof) {
     if (s.loan && s.day >= s.loan.dueDay - 1) D({ t: 'repay' });
     if (s.day === 20) w20 = E.netWorth(s);
     priceStands(s, p, D);
+    useChest(s, p, D, true);
     D({ t: 'endDay' });
   }
   for (const i of s.insights) ins[i] = (ins[i] ?? 0) + 1;
-  return { e: s.ending!, w20, m: s.maryada, desp, ins: s.insights.length, opened, deeds, stands, earned };
+  return { e: s.ending!, w20, m: s.maryada, desp, ins: s.insights.length, opened, deeds, stands, earned, home, spoiled };
 }
 /**
  * The beginner who reads nothing: presses the one glowing thing. Green tag: buy. Gold tag: sell. Otherwise follow
@@ -245,7 +264,7 @@ function follow(seed: number, pick?: Path) {
   }
   return { e: s.ending!, w20, reached, m: s.maryada };
 }
-const N = 2000,
+const N = Number(process.env.N ?? 2000),
   q = (a: number[], p: number) => a.sort((x, y) => x - y)[Math.floor(a.length * p)] ?? 0;
 const show = (k: string, p: Prof) => {
   ins = {};
@@ -290,6 +309,8 @@ const show = (k: string, p: Prof) => {
     q(rs.map((r) => r.stands), 0.5),
     'net',
     q(rs.map((r) => r.earned), 0.5),
+    'home',
+    q(rs.map((r) => r.home), 0.5),
   );
   return ins;
 };

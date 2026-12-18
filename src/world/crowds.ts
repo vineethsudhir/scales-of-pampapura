@@ -69,30 +69,32 @@ const DISTRICT_GRAPHS: readonly DistrictCrowdGraph[] = [
     count: 15,
     variants: ['pilgrim', 'shopper', 'porter'],
     nodes: [
-      { x: -50, z: -22, next: [1, 2, 6], poi: [-58, -22] },   // 0: Virupaksha forecourt
-      { x: -42, z: -24, next: [0, 3, 7], poi: [-46, -29] },   // 1: West colonnade north
-      { x: -42, z: -19, next: [0, 4, 6], poi: [-46, -15] },   // 2: West colonnade south
-      { x: -30, z: -24, next: [1, 4, 5, 7], poi: [-26, -29] },// 3: Mid bazaar north
-      { x: -30, z: -19, next: [2, 3, 5, 8], poi: [-26, -15] },// 4: Mid bazaar south
-      { x: -17, z: -22, next: [3, 4, 8], poi: [-18, -15] },   // 5: East spice stall square
-      { x: -43, z: -12, next: [2, 4], poi: [-51, -8.2] },     // 6: Foot of Hemakuta Hill stair
-      { x: -41, z: -31, next: [1, 3], poi: [-46, -37] },      // 7: Guild Hall & Elder terrace
-      { x: -20, z: -18, next: [4, 5], poi: [-18, -15] },      // 8: Spice stall front
+      { x: -68, z: -30, next: [1, 2], poi: [-78, -30] },      // 0: Virupaksha forecourt
+      { x: -58, z: -33, next: [0, 3, 7], poi: [-67, -39] },   // 1: Pilgrims' lodging & west colonnade
+      { x: -58, z: -27, next: [0, 4], poi: [-54.5, -21] },    // 2: West colonnade south
+      { x: -40, z: -32, next: [1, 4, 5, 7], poi: [-33, -39] },// 3: Mid bazaar north
+      { x: -41, z: -27, next: [2, 3, 8, 9], poi: [-35, -21] },// 4: Mid bazaar south
+      { x: -22, z: -30, next: [3, 4, 8], poi: [-25, -21] },   // 5: East spice stall square
+      { x: -59, z: -12, next: [9], poi: [-70, -10] },         // 6: Foot of Hemakuta Hill stair
+      { x: -47, z: -40, next: [1, 3], poi: [-46, -47] },      // 7: Guild Hall forecourt
+      { x: -27, z: -25, next: [4, 5], poi: [-25, -21] },      // 8: Spice stall front
+      { x: -48, z: -13, next: [6, 4] },                       // 9: Krishna road
     ],
   },
-  // Krishna Bazaar & Hiriya Canal Farms — cloth stall, betel stall, canal bank & warehouse yard
+  // Krishna Bazaar & Hiriya Canal Farms — cloth stall, betel stall, canal bank & tavern yard
   {
     district: 'krishna_bazaar',
     count: 11,
     variants: ['shopper', 'porter', 'pilgrim'],
     nodes: [
-      { x: -36, z: 3,  next: [1, 2, 5] },                     // 0: North road entry
-      { x: -39, z: 12, next: [0, 2, 3, 6], poi: [-44, 12] },  // 1: Textile stall front
-      { x: -33, z: 12, next: [0, 1, 4, 5], poi: [-28, 12] },  // 2: Betel stall front
-      { x: -39, z: 20, next: [1, 4, 6], poi: [-46, 20] },     // 3: South mandapa
-      { x: -33, z: 20, next: [2, 3] },                        // 4: South canal avenue
-      { x: -25, z: 13, next: [0, 2], poi: [-20, 10] },        // 5: Warehouse loading yard
-      { x: -49, z: 14, next: [1, 3], poi: [-54, 14] },        // 6: Hiriya aqueduct bank
+      { x: -48, z: 3,  next: [1, 2, 5, 6] },                  // 0: North road entry
+      { x: -51, z: 16, next: [0, 2, 3], poi: [-57, 16] },     // 1: Textile stall front
+      { x: -44, z: 15, next: [0, 1, 4, 5], poi: [-38, 18] },  // 2: Betel stall front
+      { x: -51, z: 29, next: [1, 4], poi: [-59, 26] },        // 3: South mandapa
+      { x: -44, z: 30, next: [2, 3], poi: [-36, 27] },        // 4: South canal avenue
+      { x: -36, z: 11, next: [0, 2], poi: [-33, 5] },         // 5: Tavern door
+      { x: -62, z: 15, next: [0, 7], poi: [-67, 8] },         // 6: Canal houses
+      { x: -63, z: 22, next: [6], poi: [-73, 19] },           // 7: Hiriya aqueduct bank
     ],
   },
   // Pan Supari & Royal Centre — Palace forecourt, Mahanavami plaza, Elephant Stables, Lotus Mahal, Stepped Tank
@@ -101,31 +103,31 @@ const DISTRICT_GRAPHS: readonly DistrictCrowdGraph[] = [
     count: 15,
     variants: ['shopper', 'pilgrim', 'porter'],
     nodes: [
-      { x: -44, z: 42, next: [1, 2, 7], poi: [-54, 33.5] },   // 0: Mahanavami Dibba plaza
-      { x: -34, z: 42, next: [0, 2, 3, 8] },                  // 1: West Royal Avenue
-      { x: -46, z: 46, next: [0, 1, 7], poi: [-50.5, 55] },   // 2: Royal Palace grand stairs
-      { x: -20, z: 42, next: [1, 4, 5, 8], poi: [-24, 54] },  // 3: Stepped Tank crossroads
-      { x: -6,  z: 40, next: [3, 5, 6], poi: [-6, 33] },      // 4: Elephant Stables parade ground
-      { x: -4,  z: 45, next: [3, 4, 6], poi: [-2, 49] },      // 5: Pan Supari betel row
-      { x: 12,  z: 42, next: [4, 5], poi: [12, 34] },         // 6: Lotus Mahal & Royal Arch
-      { x: -58, z: 46, next: [0, 2], poi: [-64.5, 55] },      // 7: Royal Water Pavilion walk
-      { x: -29, z: 47, next: [1, 3], poi: [-35, 54] },        // 8: Aqueduct terrace
+      { x: -64, z: 57, next: [1, 2, 7], poi: [-73, 46] },     // 0: Mahanavami Dibba plaza
+      { x: -46, z: 57, next: [0, 2, 3, 8] },                  // 1: West Royal Avenue
+      { x: -57, z: 62, next: [0, 1, 7], poi: [-58, 47] },     // 2: Haveli & palace approach
+      { x: -27, z: 57, next: [1, 4, 5, 8], poi: [-32, 72] },  // 3: Stepped Tank crossroads
+      { x: -8,  z: 53, next: [3, 5, 6], poi: [-8, 44] },      // 4: Elephant Stables parade ground
+      { x: -5,  z: 60, next: [3, 4, 6], poi: [-3, 66] },      // 5: Pan Supari betel row
+      { x: 18,  z: 56, next: [4, 5], poi: [19, 45] },         // 6: Lotus Mahal & Royal Arch
+      { x: -76, z: 59, next: [0, 2], poi: [-70, 70] },        // 7: Royal Water Pavilion walk
+      { x: -40, z: 62, next: [1, 3], poi: [-43, 72] },        // 8: Aqueduct terrace
     ],
   },
-  // Moorish / Islamic Quarter + Foreign Caravan Entry/Exit Highway (East Pass z = 42 -> Bhima's Gate)
+  // Moorish / Islamic Quarter + Foreign Caravan Entry/Exit Highway (East Pass z = 57 -> Bhima's Gate)
   {
     district: 'moorish_quarter',
     count: 17,
     variants: ['foreigner', 'porter', 'shopper'],
     nodes: [
-      { x: 82, z: 42, next: [1] },                            // 0: Outer East Caravan Pass (arrival/departure)
-      { x: 66, z: 42, next: [0, 2, 3, 7] },                   // 1: Milepost banners outside Islamic Quarter
-      { x: 54, z: 41, next: [1, 3, 4, 7], poi: [56, 32] },    // 2: Nine-Domed Mosque avenue
-      { x: 44, z: 42, next: [1, 2, 4, 5] },                   // 3: Caravan crossroads
-      { x: 44, z: 31, next: [2, 3, 5, 6], poi: [37, 35] },    // 4: Moorish textile market
-      { x: 34, z: 41, next: [3, 4], poi: [37, 35] },          // 5: Royal Enclosure eastern approach
-      { x: 44, z: 14, next: [4], poi: [44, 6] },              // 6: Staging plaza south of Bhima's Toll Gate
-      { x: 55, z: 45, next: [1, 2], poi: [60, 47.5] },        // 7: Watchtower caravan rest
+      { x: 106, z: 57, next: [1] },                           // 0: Outer East Caravan Pass (arrival/departure)
+      { x: 88, z: 57, next: [0, 2, 3, 7] },                   // 1: Milepost banners outside Islamic Quarter
+      { x: 73, z: 55, next: [1, 3, 4, 7], poi: [76, 43] },    // 2: Nine-Domed Mosque avenue
+      { x: 60, z: 57, next: [1, 2, 4, 5] },                   // 3: Caravan crossroads
+      { x: 60, z: 42, next: [2, 3, 6], poi: [76, 43] },       // 4: Road north past the mosque
+      { x: 49, z: 54, next: [3], poi: [50, 48] },             // 5: Moorish textile market
+      { x: 60, z: 20, next: [4], poi: [60, 8] },              // 6: Staging plaza south of Bhima's Toll Gate
+      { x: 75, z: 61, next: [1, 2], poi: [81, 65] },          // 7: Watchtower caravan rest
     ],
   },
   // Vitthala International Exchange — Vitthala Temple, Stone Chariot, Musical Pillars Hall, Horse & Porcelain Stalls
@@ -134,14 +136,14 @@ const DISTRICT_GRAPHS: readonly DistrictCrowdGraph[] = [
     count: 14,
     variants: ['foreigner', 'porter', 'shopper', 'pilgrim'],
     nodes: [
-      { x: 35, z: -22, next: [1, 2, 5], poi: [35, -37] },     // 0: Talarigatta inner square
-      { x: 44, z: -22, next: [0, 2, 3, 4, 6] },               // 1: Vitthala central bazaar
-      { x: 42, z: -29, next: [0, 1, 3, 7], poi: [44, -34] },  // 2: Stone Chariot forecourt
-      { x: 52, z: -22, next: [1, 2, 4, 6, 7], poi: [58, -29] },// 3: Horse corral & eastern bazaar
-      { x: 46, z: -18, next: [1, 3, 5], poi: [48, -15] },     // 4: Ming porcelain stall
-      { x: 43, z: -11, next: [0, 4], poi: [44, 6] },          // 5: Bhima's Gate northern approach
-      { x: 56, z: -33, next: [1, 3, 7], poi: [56, -38] },     // 6: Musical Pillars Hall steps
-      { x: 49, z: -35, next: [2, 3, 6], poi: [49, -39] },     // 7: River ferry promenade
+      { x: 45, z: -30, next: [1, 2, 5], poi: [46, -50] },     // 0: Talarigatta inner square
+      { x: 59, z: -30, next: [0, 2, 3, 4] },                  // 1: Vitthala central bazaar
+      { x: 53.5, z: -42, next: [0, 1, 7], poi: [58, -46] },   // 2: Stone Chariot forecourt
+      { x: 74, z: -33, next: [1, 4, 6], poi: [73, -40] },     // 3: Horse corral & eastern bazaar
+      { x: 66, z: -26, next: [1, 3, 5], poi: [67, -20] },     // 4: Ming porcelain stall
+      { x: 59, z: -14, next: [0, 4], poi: [60, 8] },          // 5: Bhima's Gate northern approach
+      { x: 84, z: -33, next: [3], poi: [86, -41] },           // 6: Foreign Trading House steps
+      { x: 54, z: -53, next: [2], poi: [64, -54] },           // 7: River ferry promenade
     ],
   },
   // Soolai Bazaar — Gem row, pillared mandapas & Matanga hillside
@@ -150,12 +152,12 @@ const DISTRICT_GRAPHS: readonly DistrictCrowdGraph[] = [
     count: 12,
     variants: ['shopper', 'pilgrim', 'foreigner'],
     nodes: [
-      { x: -4, z: -22, next: [1, 2, 4] },                     // 0: West Soolai entry
-      { x: 4,  z: -24, next: [0, 2, 3], poi: [0, -29] },      // 1: North colonnade
-      { x: 4,  z: -19, next: [0, 1, 3, 4], poi: [0, -15] },   // 2: Gem stall front
-      { x: 14, z: -22, next: [1, 2, 5], poi: [10, -29] },     // 3: East bazaar & musician court
-      { x: -2, z: -18, next: [0, 2], poi: [0, -15] },         // 4: Assayer corner
-      { x: 15, z: -19, next: [3, 2], poi: [10, -15] },        // 5: Talarigatta western approach
+      { x: -7, z: -30, next: [1, 2, 4] },                     // 0: West Soolai entry
+      { x: 2,  z: -34, next: [0, 2, 3], poi: [1, -40] },      // 1: Townhouse steps
+      { x: 4,  z: -26, next: [0, 1, 3, 4], poi: [2, -21] },   // 2: Gem stall front
+      { x: 18, z: -31, next: [1, 2, 5], poi: [12, -39] },     // 3: East bazaar & musician court
+      { x: -3, z: -26, next: [0, 2], poi: [2, -21] },         // 4: Assayer corner
+      { x: 20, z: -36, next: [3], poi: [23, -42] },           // 5: Warehouse loading yard
     ],
   },
 ];

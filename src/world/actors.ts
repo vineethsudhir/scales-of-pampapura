@@ -9,7 +9,8 @@ import { groundY } from './layout.ts';
 export interface PlayerRig {
   group: THREE.Group;
   setHidden(hidden: boolean): void;
-  sync(state: SimState, x: number, z: number, heading: number, speed: number, dt: number): void;
+  /** Indoors the cart waits at the door. */
+  sync(state: SimState, x: number, z: number, heading: number, speed: number, dt: number, indoors?: boolean): void;
 }
 
 export function createPlayerRig(): PlayerRig {
@@ -80,14 +81,15 @@ export function createPlayerRig(): PlayerRig {
     setHidden(hidden: boolean) {
       pointer.visible = hidden;
     },
-    sync(state: SimState, x: number, z: number, heading: number, speed: number, dt: number) {
-      if (state.cart !== currentCart) rebuild(state.cart);
+    sync(state: SimState, x: number, z: number, heading: number, speed: number, dt: number, indoors = false) {
+      const cart = indoors ? 0 : state.cart;
+      if (cart !== currentCart) rebuild(cart);
       group.position.x = x;
       group.position.z = z;
       group.rotation.y = heading;
 
       if (speed > 0.15) {
-        walkPhase += dt * speed * 2.2;
+        walkPhase += dt * speed * 1.8;
         const swing = Math.sin(walkPhase) * 0.58;
         if (legL) legL.rotation.x = swing;
         if (legR) legR.rotation.x = -swing;
@@ -103,7 +105,7 @@ export function createPlayerRig(): PlayerRig {
         if (armR) armR.rotation.x *= 0.8;
         bob *= 0.8;
       }
-      group.position.y = groundY(x, z) + bob;
+      group.position.y = (indoors ? 0 : groundY(x, z)) + bob;
       shadow.position.y = 0.03 - bob;
       ring.position.y = 0.04 - bob;
 
@@ -117,10 +119,10 @@ export function createPlayerRig(): PlayerRig {
 }
 
 /** Floating Pokemon-style golden marker above interactable NPCs, stalls, Guild Hall, and Architectural Wonders */
-export function createMarkerSprite(kind: 'npc' | 'stall' | 'guild' | 'wonder'): THREE.Group {
+export function createMarkerSprite(kind: 'npc' | 'stall' | 'door' | 'wonder'): THREE.Group {
   const g = new THREE.Group();
   const color =
-    kind === 'npc' ? PAL.gold : kind === 'guild' ? PAL.vermilion : kind === 'wonder' ? PAL.gemCyan : PAL.cream;
+    kind === 'npc' ? PAL.gold : kind === 'door' ? PAL.vermilion : kind === 'wonder' ? PAL.gemCyan : PAL.cream;
   const mat = new THREE.MeshBasicMaterial({ color });
   if (kind === 'npc') {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.45, 0.16), mat);

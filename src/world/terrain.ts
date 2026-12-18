@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CATALOG } from '../models/catalog.ts';
 import { Kit, MAT, rng } from '../models/kit.ts';
 import { PAL } from '../models/palette.ts';
-import { PLACES, RIVER_Z, ROADS, WORLD } from './layout.ts';
+import { KAMALAPURA_TANK, MATANGA, PLACES, RIVER_Z, ROAD_HALF, ROADS, WORLD } from './layout.ts';
 
 function distToSegment(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
   const dx = x1 - x0;
@@ -18,7 +18,7 @@ function isOnRoad(x: number, z: number): boolean {
     for (let i = 0; i < poly.length - 1; i++) {
       const [x0, z0] = poly[i]!;
       const [x1, z1] = poly[i + 1]!;
-      if (distToSegment(x, z, x0, z0, x1, z1) <= 2.65) return true;
+      if (distToSegment(x, z, x0, z0, x1, z1) <= ROAD_HALF) return true;
     }
   }
   return false;
@@ -30,20 +30,21 @@ function riverSouthBankZ(x: number): number {
 }
 
 function riverNorthBankZ(x: number): number {
-  return riverSouthBankZ(x) - 11.5 - Math.sin(x * 0.04 + 1.0) * 2.0;
+  return riverSouthBankZ(x) - 15 - Math.sin(x * 0.04 + 1.0) * 2.0;
 }
 
 /** Hiriya Canal (#102) curving from the Tungabhadra through Krishna paddy farms to the Royal Centre & Kamalapura Tank (#50) */
 function isOnHiriyaCanal(x: number, z: number): boolean {
-  const d1 = distToSegment(x, z, -66, -34, -56, 8);
-  const d2 = distToSegment(x, z, -56, 8, -48, 30);
-  const d3 = distToSegment(x, z, -48, 30, -39, 54);
-  const d4 = distToSegment(x, z, -24, 54, 4, 60);
-  return Math.min(d1, d2, d3, d4) <= 1.25;
+  const d1 = distToSegment(x, z, -89, -46, -76, 11);
+  const d2 = distToSegment(x, z, -76, 11, -65, 41);
+  const d3 = distToSegment(x, z, -65, 41, -49, 72);
+  const d4 = distToSegment(x, z, -32, 72, 4, 80);
+  return Math.min(d1, d2, d3, d4) <= 1.6;
 }
 
 function isKamalapuraTank(x: number, z: number): boolean {
-  return x >= -4 && x <= 14 && z >= 57 && z <= 64;
+  const t = KAMALAPURA_TANK;
+  return x >= t.x0 && x <= t.x1 && z >= t.z0 && z <= t.z1;
 }
 
 function isUnderCutout(x: number, z: number): boolean {
@@ -129,16 +130,16 @@ export function buildTerrain(): TerrainRig {
         pushQuad(x, z, 0.02, PAL.road, jitter * 0.5);
       } else if (isOnHiriyaCanal(cx, cz)) {
         pushQuad(x, z, -0.18, PAL.canal, jitter * 0.4);
-      } else if (cx < -10 && cz > -2 && cz < 26) {
+      } else if (cx < MATANGA.x0 && cz > -3 && cz < 35) {
         // Krishna Bazaar irrigated paddy & banana terraces watered by Hiriya Canal
         const paddyTile = ((Math.floor(x / 4) + Math.floor(z / 4)) & 1) === 0 ? PAL.paddy : PAL.verdigris;
         pushQuad(x, z, 0, paddyTile, jitter);
-      } else if (cx >= -10 && cx <= 24 && cz >= -8 && cz <= 26) {
+      } else if (cx >= MATANGA.x0 && cx <= MATANGA.x1 && cz >= MATANGA.z0 && cz <= MATANGA.z1) {
         // Central Matanga Hill granite massif apron
         pushQuad(x, z, 0.05, PAL.graniteDark, jitter);
-      } else if (cx < 24 && cz > 26) {
+      } else if (cx < MATANGA.x1 && cz > MATANGA.z1) {
         // Royal Centre packed lime-ochre ceremonial ground around Mahanavami & Lotus Mahal
-        const royal = cx > -60 && cx < 18 && cz > 28 && cz < 58 ? PAL.earth : PAL.verdigris;
+        const royal = cx > -82 && cx < 26 && cz > 38 && cz < 78 ? PAL.earth : PAL.verdigris;
         pushQuad(x, z, 0, royal, jitter * 0.7);
       } else {
         // Iconic ASI Museum turquoise-verdigris valley floor
@@ -159,7 +160,7 @@ export function buildTerrain(): TerrainRig {
 
   // Shimmering Tungabhadra River surface spanning East–West along the northern gorge
   const riverW = maxX - minX;
-  const riverD = 18;
+  const riverD = 24;
   const waterGeo = new THREE.PlaneGeometry(riverW, riverD, 28, 6);
   waterGeo.rotateX(-Math.PI / 2);
   const wCount = waterGeo.getAttribute('position').count;
@@ -169,13 +170,13 @@ export function buildTerrain(): TerrainRig {
   waterGeo.setAttribute('color', new THREE.BufferAttribute(wCols, 3));
   const waterMesh = new THREE.Mesh(waterGeo, MAT.water);
   waterMesh.name = 'terrain:river';
-  waterMesh.position.set(0, -0.28, RIVER_Z - 7.5);
+  waterMesh.position.set(0, -0.28, RIVER_Z - 10);
   waterMesh.receiveShadow = true;
   group.add(waterMesh);
 
   // Monumental multi-scale Hampi granite boulder massifs framing the empire (Eastern Dharwar Craton).
   // Towering bedrock peaks with perched balancing granite tors; leaves open the northern Tungabhadra
-  // river gorge and the Foreign Caravan Pass beside the Islamic / Moorish Quarter at East (z = 42).
+  // river gorge and the Foreign Caravan Pass beside the Islamic / Moorish Quarter at East (z = 57).
   const hills = new Kit();
   const hRand = rng(1509);
   const addMassif = (x: number, z: number, rx: number, rz: number, peakH: number) => {
@@ -203,28 +204,28 @@ export function buildTerrain(): TerrainRig {
     }
   };
   // West cliffs (Hemakuta / western granite ridge) — dramatic varied peak heights
-  for (const [z, rx, rz, h] of [[-32, 10, 14, 17], [-10, 12, 16, 24], [14, 11, 15, 19], [38, 13, 17, 26], [62, 12, 14, 18]] as const) {
+  for (const [z, rx, rz, h] of [[-43, 10, 19, 20], [-14, 12, 22, 28], [19, 11, 20, 22], [51, 13, 23, 30], [83, 12, 19, 21]] as const) {
     addMassif(minX - 11 - hRand() * 3, z, rx, rz, h);
   }
   // South border (Kamalapura low foothills) — pushed well south & kept low so they never block the 40° camera over the Royal Centre
-  for (const [x, rx, rz, h] of [[-58, 14, 8, 6.5], [-26, 15, 7, 5.2], [8, 14, 7, 4.8], [40, 15, 8, 5.8], [66, 14, 9, 7.2]] as const) {
+  for (const [x, rx, rz, h] of [[-78, 19, 8, 6.5], [-35, 20, 7, 5.2], [11, 19, 7, 4.8], [54, 20, 8, 5.8], [89, 19, 9, 7.2]] as const) {
     addMassif(x, maxZ + 20 + hRand() * 3, rx, rz, h);
   }
-  // East border (Malyavanta granite massif) — dramatic mountain pass at z = 42 beside the Islamic Quarter!
-  for (const [z, rx, rz, h] of [[-32, 12, 15, 22], [-8, 14, 16, 28], [18, 12, 13, 21], [62, 13, 12, 19]] as const) {
+  // East border (Malyavanta granite massif) — dramatic mountain pass at z = 57 beside the Islamic Quarter!
+  for (const [z, rx, rz, h] of [[-43, 12, 20, 25], [-11, 14, 22, 32], [23, 12, 18, 24], [83, 13, 16, 22]] as const) {
     addMassif(maxX + 11 + hRand() * 3, z, rx, rz, h);
   }
   // North far-bank peaks across the Tungabhadra (Anjanadri & Anegundi crags)
-  for (const [x, rx, rz, h] of [[-52, 16, 10, 22], [-20, 20, 12, 30], [16, 16, 10, 20], [50, 19, 12, 27]] as const) {
+  for (const [x, rx, rz, h] of [[-70, 22, 10, 25], [-27, 27, 12, 34], [22, 22, 10, 23], [67, 26, 12, 31]] as const) {
     addMassif(x, minZ - 9 - hRand() * 2, rx, rz, h);
   }
 
-  // Foreign Caravan Highway continuation through the East hill pass beside the Islamic / Moorish Quarter (z = 42)
-  hills.box(22, 0.08, 5.4, 'road', { x: maxX + 10, y: 0.02, z: 42 })
-    .cyl(0.32, 0.38, 4.8, 'ochre', { x: maxX - 1.2, z: 38.4 }, 6)
-    .cyl(0.32, 0.38, 4.8, 'ochre', { x: maxX - 1.2, z: 45.6 }, 6)
-    .box(0.55, 1.5, 0.14, 'vermilion', { x: maxX - 1.2, y: 3.3, z: 38.7 })
-    .box(0.55, 1.5, 0.14, 'gold', { x: maxX - 1.2, y: 3.3, z: 45.3 });
+  // Foreign Caravan Highway continuation through the East hill pass beside the Islamic / Moorish Quarter (z = 57)
+  hills.box(22, 0.08, ROAD_HALF * 2, 'road', { x: maxX + 10, y: 0.02, z: 57 })
+    .cyl(0.32, 0.38, 4.8, 'ochre', { x: maxX - 1.2, z: 52.6 }, 6)
+    .cyl(0.32, 0.38, 4.8, 'ochre', { x: maxX - 1.2, z: 61.4 }, 6)
+    .box(0.55, 1.5, 0.14, 'vermilion', { x: maxX - 1.2, y: 3.3, z: 52.9 })
+    .box(0.55, 1.5, 0.14, 'gold', { x: maxX - 1.2, y: 3.3, z: 61.1 });
   group.add(hills.finish('perimeter_hills'));
 
   // ASI Museum Kamalapura Display Table Plinth & Rim (cradles the valley + monumental granite hills)
