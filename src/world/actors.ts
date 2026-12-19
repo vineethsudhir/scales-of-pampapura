@@ -4,7 +4,11 @@ import { PAL } from '../models/palette.ts';
 import { CARTS } from '../sim/data.ts';
 import { load } from '../sim/engine.ts';
 import type { SimState } from '../sim/engine.ts';
-import { groundY } from './layout.ts';
+import { groundY, wadeAt } from './layout.ts';
+
+/** How far the trader sinks into the tank or canal, and the painted water's height (the tank sits at -0.22, the canal at -0.18). */
+const WADE_SINK = 0.4;
+const WATER_Y = -0.15;
 
 export interface PlayerRig {
   group: THREE.Group;
@@ -45,7 +49,17 @@ export function createPlayerRig(): PlayerRig {
   pointer.add(pointerCone(0.56, 1.0, PAL.ink, 2), pointerCone(0.38, 0.68, PAL.gold, 3));
   pointer.position.y = 3.4;
   pointer.visible = false;
-  group.add(shadow, ring, pointer);
+  // Two ripple rings that spread from the trader's waist while wading
+  const ripples = [0, 0.5].map((offset) => {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.5, 0.62, 24),
+      new THREE.MeshBasicMaterial({ color: PAL.cream, transparent: true, opacity: 0, depthWrite: false }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.visible = false;
+    return { m, offset };
+  });
+  group.add(shadow, ring, pointer, ...ripples.map((r) => r.m));
 
   let currentCart = -1;
   let model: THREE.Group | null = null;
@@ -58,6 +72,8 @@ export function createPlayerRig(): PlayerRig {
   let wheelR: THREE.Object3D | null = null;
   let walkPhase = 0;
   let bob = 0;
+  let sink = 0;
+  let rippleT = 0;
 
   const rebuild = (cartIndex: number) => {
     if (model) group.remove(model);
@@ -88,13 +104,17 @@ export function createPlayerRig(): PlayerRig {
       group.position.z = z;
       group.rotation.y = heading;
 
+      const wet = !indoors && wadeAt(x, z);
+      sink += ((wet ? WADE_SINK : 0) - sink) * Math.min(1, dt * 9);
+
       if (speed > 0.15) {
-        walkPhase += dt * speed * 1.8;
-        const swing = Math.sin(walkPhase) * 0.58;
+        // Wading: a slower, shorter stride pushing against the water, arms out for balance
+        walkPhase += dt * speed * (wet ? 2.6 : 1.8);
+        const swing = Math.sin(walkPhase) * (wet ? 0.36 : 0.58);
         if (legL) legL.rotation.x = swing;
         if (legR) legR.rotation.x = -swing;
-        if (armL) armL.rotation.x = -swing * 0.65;
-        if (armR) armR.rotation.x = swing * 0.65;
+        if (armL) armL.rotation.x = -swing * (wet ? 1.3 : 0.65);
+        if (armR) armR.rotation.x = swing * (wet ? 1.3 : 0.65);
         if (wheelL) wheelL.rotation.x += dt * speed * 2.5;
         if (wheelR) wheelR.rotation.x += dt * speed * 2.5;
         bob = Math.abs(Math.sin(walkPhase)) * 0.08;
@@ -105,9 +125,20 @@ export function createPlayerRig(): PlayerRig {
         if (armR) armR.rotation.x *= 0.8;
         bob *= 0.8;
       }
-      group.position.y = (indoors ? 0 : groundY(x, z)) + bob;
-      shadow.position.y = 0.03 - bob;
-      ring.position.y = 0.04 - bob;
+      group.position.y = (indoors ? 0 : groundY(x, z)) + bob - sink;
+      shadow.position.y = 0.03 - bob + sink;
+      ring.position.y = 0.04 - bob + sink;
+      shadow.visible = ring.visible = sink < 0.2;
+
+      rippleT += dt * (speed > 0.15 ? 1.2 : 0.55);
+      for (const r of ripples) {
+        r.m.visible = sink > 0.2;
+        if (!r.m.visible) continue;
+        const k = (rippleT + r.offset) % 1;
+        r.m.position.y = WATER_Y - group.position.y;
+        r.m.scale.setScalar(0.7 + k * 1.6);
+        (r.m.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - k) * Math.min(1, sink / WADE_SINK);
+      }
 
       if (cargo) {
         const cap = Math.max(1, CARTS[state.cart]?.cap ?? 20);

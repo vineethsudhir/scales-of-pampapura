@@ -302,7 +302,7 @@ export function selectCue({ mode, district, watches, era, ending, pinnedCue }: M
   if (pinnedCue && Object.hasOwn(themes, pinnedCue)) return pinnedCue;
   if (watches <= 1 || era === 3) return 'dusk';
   if (district === 'pan_supari') return 'imperial';
-  if (district === 'krishna_bazaar') return 'canal';
+  if (district === 'krishna_bazaar' || district === 'anegundi') return 'canal'; // waterside: the canal, and the coracle river
   if (district === 'vitthala_bazaar') return 'vitthala';
   if (district === 'moorish_quarter') return 'exchange';
   if (district === 'soolai_bazaar') return 'salon';
@@ -331,7 +331,7 @@ export function layers(cue: Cue, part: Part, tier: Grandeur): Layer[] {
 export const loopSeconds = (cue: Cue) => (themes[cue].form.length * 64 * 30) / themes[cue].bpm;
 
 type Voice = 'reed' | 'horn' | 'bheri' | 'bell';
-export type StingerId = 'stageUp' | 'gateCross' | 'endingGood' | 'endingBad';
+export type StingerId = 'stageUp' | 'gateCross' | 'barLift' | 'endingGood' | 'endingBad';
 /** [voice, start s, semitones above D4, length s, level] */
 export const STINGERS: Record<StingerId, readonly (readonly [Voice, number, number, number, number])[]> = {
   stageUp: [
@@ -339,8 +339,14 @@ export const STINGERS: Record<StingerId, readonly (readonly [Voice, number, numb
     ['bheri', 0.66, 0, 1, 0.3], ['horn', 0.66, 0, 1.5, 0.08],
     ['reed', 0.7, 7, 0.22, 0.07], ['reed', 0.92, 11, 0.22, 0.07], ['reed', 1.14, 12, 1.2, 0.08], ['bell', 1.14, 12, 1, 0.04],
   ],
+  // Paying the toll and passing a city gate: as present as stageUp, but shorter
   gateCross: [
-    ['bheri', 0, 0, 1, 0.24], ['horn', 0.04, -5, 0.28, 0.06], ['horn', 0.32, 0, 0.8, 0.07], ['bheri', 0.32, 0, 1, 0.16],
+    ['bheri', 0, 0, 1, 0.3], ['horn', 0.04, -5, 0.3, 0.1], ['horn', 0.34, 0, 0.9, 0.11], ['bheri', 0.34, 0, 1, 0.24],
+    ['reed', 0.38, 7, 0.2, 0.08], ['reed', 0.58, 12, 0.9, 0.09], ['bell', 0.58, 12, 1, 0.05],
+  ],
+  // A guard's kombu call as he lifts a barrier that has just opened: Sa, Pa, high Sa
+  barLift: [
+    ['bheri', 0, 0, 0.8, 0.2], ['horn', 0.05, -12, 0.28, 0.1], ['horn', 0.33, -5, 0.28, 0.1], ['horn', 0.61, 0, 0.8, 0.11],
   ],
   endingGood: [
     ['bheri', 0, 0, 1, 0.28], ['horn', 0, -12, 0.7, 0.07], ['horn', 0.7, -5, 0.5, 0.07],

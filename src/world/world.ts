@@ -4,8 +4,8 @@ import { CATALOG } from '../models/catalog.ts';
 import { buildModel } from '../models/index.ts';
 import { MAT } from '../models/kit.ts';
 import { PAL } from '../models/palette.ts';
-import type { HomeId } from '../sim/data.ts';
-import { cityTier } from '../sim/engine.ts';
+import type { HomeId, SeasonId } from '../sim/data.ts';
+import { cityTier, seasonOf } from '../sim/engine.ts';
 import type { SimState } from '../sim/engine.ts';
 import { createGuideRig, createMarkerSprite, createPlayerRig } from './actors.ts';
 import type { PlayerRig } from './actors.ts';
@@ -41,6 +41,13 @@ const WATCH_MOODS: Record<number, WatchMood> = {
   0: { sunColor: 0x94a8de, skyColor: 0x323654, sunIntensity: 0.95, hemiIntensity: 0.7, sunPos: [-48, 68, -28], glowIntensity: 2.1 },
 };
 
+const SEASON_MOOD: Record<SeasonId, { sky: number; sun: number; mix: number; light: number; fog: number; glow: number }> = {
+  summer:   { sky: 0xf0c27a, sun: 0xffd08a, mix: 0.18, light: 1.08, fog: 0.0007, glow: 0 },    // warm, bright ochre
+  monsoon:  { sky: 0x9fb0b4, sun: 0xc8d4dc, mix: 0.42, light: 0.74, fog: 0.0018, glow: 0.3 },  // cool, overcast, misty
+  festival: { sky: 0xf2a45a, sun: 0xffb870, mix: 0.24, light: 1, fog: 0.0009, glow: 0.9 },     // amber lamps everywhere
+  harvest:  { sky: 0xf3d488, sun: 0xffe7a6, mix: 0.2, light: 1.02, fog: 0.0006, glow: 0 },     // golden and crisp
+};
+
 const MORNING = new THREE.Color(0xdfd2b8);
 const DUST = new THREE.Color(0xc08a5c);
 const LOW_SUN = new THREE.Color(0xe0a070);
@@ -58,6 +65,8 @@ export interface WorldScene {
   /** Takes the trader into a room, built on the first visit. null: back outside. */
   setInside(kind: InteriorKind | null, home?: HomeId): Interior | null;
   update(dt: number, state: SimState, px: number, pz: number, heading: number, speed: number, showGuide?: boolean): void;
+  /** A guard has started to lift the bar on this portal */
+  onBarLift: (portal: number) => void;
 }
 
 export function buildWorld(): WorldScene {
@@ -88,7 +97,7 @@ export function buildWorld(): WorldScene {
 
   const buildings: THREE.Object3D[] = [];
   const markers: { obj: THREE.Object3D; baseY: number; phase: number }[] = [];
-  const animatedProps: { kind: 'coracle' | 'horse' | 'npc'; obj: THREE.Object3D; baseY: number; phase: number }[] = [];
+  const animatedProps: { kind: 'coracle' | 'horse' | 'npc' | 'boat' | 'banner'; obj: THREE.Object3D; baseY: number; phase: number }[] = [];
 
   for (let idx = 0; idx < PLACES.length; idx++) {
     const p = PLACES[idx]!;
@@ -122,6 +131,15 @@ export function buildWorld(): WorldScene {
       animatedProps.push({ kind: 'coracle', obj: g, baseY: -0.22, phase: 0.4 });
     } else if (p.m === 'warhorse') {
       animatedProps.push({ kind: 'horse', obj: g, baseY: 0, phase: 1.7 });
+    } else if (p.m === 'coracle_jetty' || p.m === 'anegundi_bastion') {
+      const part = g.getObjectByName(p.m === 'coracle_jetty' ? 'boat' : 'banner');
+      if (part) animatedProps.push({ kind: p.m === 'coracle_jetty' ? 'boat' : 'banner', obj: part, baseY: part.position.y, phase: idx * 0.8 });
+      if (p.m === 'coracle_jetty') { // the way over the river
+        const marker = createMarkerSprite('door');
+        marker.position.set(p.x, meta.h + 0.85, p.z);
+        exterior.add(marker);
+        markers.push({ obj: marker, baseY: meta.h + 0.85, phase: idx * 0.7 });
+      }
     }
   }
 
@@ -153,6 +171,7 @@ export function buildWorld(): WorldScene {
 
   const curSky = new THREE.Color(PAL.sand);
   const targetSky = new THREE.Color(PAL.sand);
+  const tint = new THREE.Color();
   const curSun = new THREE.Color(0xffe2b0);
   const targetSun = new THREE.Color(0xffe2b0);
   const targetSunPos = sun.position.clone();
@@ -163,9 +182,10 @@ export function buildWorld(): WorldScene {
   const head = new THREE.Vector3();
   let hiddenIn = 0;
 
-  return {
+  const world: WorldScene = {
     scene,
     player,
+    onBarLift: () => {},
     setInside(kind, home) {
       if (inside) scene.remove(inside.group);
       inside = null;
@@ -224,13 +244,19 @@ export function buildWorld(): WorldScene {
         } else if (prop.kind === 'horse') {
           const head = prop.obj.getObjectByName('head');
           if (head) head.rotation.x = Math.sin(elapsed * 1.5 + prop.phase) * 0.08;
+        } else if (prop.kind === 'boat') {
+          prop.obj.position.y = prop.baseY + Math.sin(elapsed * 1.8 + prop.phase) * 0.06;
+          prop.obj.rotation.z = Math.sin(elapsed * 1.1 + prop.phase) * 0.05;
+        } else {
+          prop.obj.rotation.y = Math.sin(elapsed * 1.6 + prop.phase) * 0.14;
         }
       }
 
-      // Smoothly transition lighting by watch + city tier: clear mornings at first, dust and a low sun at the end
+      // Smoothly transition lighting by watch, season and city tier: clear mornings at first, dust and a low sun at the end
       const mood = WATCH_MOODS[Math.max(0, Math.min(4, state.watches))] ?? WATCH_MOODS[3]!;
-      targetSky.setHex(mood.skyColor);
-      targetSun.setHex(mood.sunColor);
+      const season = SEASON_MOOD[seasonOf(state.day)];
+      targetSky.setHex(mood.skyColor).lerp(tint.setHex(season.sky), season.mix);
+      targetSun.setHex(mood.sunColor).lerp(tint.setHex(season.sun), season.mix);
       if (tier === 1) targetSky.lerp(MORNING, 0.16);
       if (tier === 4) {
         targetSky.lerp(DUST, 0.3);
@@ -243,14 +269,16 @@ export function buildWorld(): WorldScene {
       scene.background = curSky;
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.copy(curSky);
-        scene.fog.density += ((tier === 4 ? 0.0015 : 0.0008) - scene.fog.density) * blend;
+        scene.fog.density += (Math.max(season.fog, tier === 4 ? 0.0015 : 0.0008) - scene.fog.density) * blend;
       }
       sun.color.copy(curSun);
-      sun.intensity += (mood.sunIntensity - sun.intensity) * blend;
-      hemi.intensity += (mood.hemiIntensity - hemi.intensity) * blend;
+      sun.intensity += (mood.sunIntensity * season.light - sun.intensity) * blend;
+      hemi.intensity += (mood.hemiIntensity * season.light - hemi.intensity) * blend;
       targetSunPos.set(...mood.sunPos).multiplyScalar(SUN_REACH);
       sun.position.lerp(targetSunPos, blend);
-      MAT.glow.emissiveIntensity += (mood.glowIntensity - MAT.glow.emissiveIntensity) * blend;
+      MAT.glow.emissiveIntensity += (mood.glowIntensity + season.glow - MAT.glow.emissiveIntensity) * blend;
     },
   };
+  barricades.onLift = (i) => world.onBarLift(i);
+  return world;
 }

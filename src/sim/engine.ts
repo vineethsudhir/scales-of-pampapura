@@ -1,5 +1,5 @@
-import { C, CARTS, CHOICES, DEEDS, EVENTS, FEATURE, GATED_EDGES, GOOD, GOODS, HOMES, LEVELS, MULT, OPENS_AT, PRICING, RING, STANDS, TAVERN_AT, TIER_AT, WAREHOUSE_AT, WORKER } from './data.ts';
-import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, Footfall, GoodId, HomeId, Mark, Path, Pricing, Tally, Tier, WorkerId } from './data.ts';
+import { C, CARTS, CHOICES, CROSSING, DEEDS, DISTRICT_IDS, EDGES, EVENTS, FEATURE, GOOD, GOODS, HOMES, LEVELS, MULT, OPENS_AT, PRICING, RING, SEASON, SEASONS, STANDS, TAVERN_AT, TIER_AT, WAREHOUSE_AT, WORKER } from './data.ts';
+import type { ChoiceDef, ChoiceId, Crossing, DeedDef, DeedId, DistrictId, DistrictLock, Feature, Footfall, GoodId, HomeId, Mark, Path, Pricing, SeasonId, Tally, Tier, WorkerId } from './data.ts';
 
 export type Ending = 'banished' | 'chandragiri' | 'vesuvius' | 'council';
 export type InsightId =
@@ -18,7 +18,7 @@ export interface Tip { good: GoodId; at: DistrictId; price: number }
 
 /** Plain JSON. No classes, no functions, no Dates: save === JSON.stringify(state). */
 export interface SimState {
-  version: 6; rng: number; day: number; watches: number; at: DistrictId;
+  version: 7; rng: number; day: number; watches: number; at: DistrictId;
   /** 1 to 20: the one number that opens districts, panels, goods and story. */
   level: number;
   /** one story choice per crossroads, oldest first */
@@ -48,7 +48,7 @@ export interface SimState {
   tip: Tip | null;
   /** avgCost covers cart and chest together */
   inv: Record<GoodId, number>; avgCost: Record<GoodId, number>; profit: Record<GoodId, number>;
-  /** log-price deviation from structural price, [good][RING index] */
+  /** log-price deviation from structural price, [good][DISTRICT_IDS index] */
   x: Record<GoodId, number[]>;
   loan: Loan | null; contract: Contract | null; board: Contract | null;
   rumour: { event: string; willHappen: boolean } | null; // UI must never reveal willHappen
@@ -104,18 +104,18 @@ export function roll(s: SimState): number {
 }
 const gauss = (s: SimState) => Math.sqrt(-2 * Math.log(1 - roll(s))) * Math.cos(2 * Math.PI * roll(s));
 const perGood = <T>(f: (g: GoodId) => T) => Object.fromEntries(GOODS.map((g) => [g, f(g)])) as Record<GoodId, T>;
-const ix = (d: DistrictId) => RING.indexOf(d);
+const ix = (d: DistrictId) => DISTRICT_IDS.indexOf(d);
 const clampM = (v: number) => Math.max(0, Math.min(100, v));
 
 export function createGame(seed: number): SimState {
   const s: SimState = {
-    version: 6, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
+    version: 7, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
     level: 1, choices: [], seen: ['hampi_bazaar'], workedCount: 0, boughtCount: 0, soldCount: 0, deeds: [],
     cash: C.startCash, maryada: C.startMaryada, heat: 0, cart: 0, gifts: 0, defaults: 0,
     destitute: false, traded: false,
     workers: [], stands: {}, bids: [], auction: null,
     home: 'loft', chest: perGood(() => 0), tip: null,
-    inv: perGood(() => 0), avgCost: perGood(() => 0), profit: perGood(() => 0), x: perGood(() => RING.map(() => 0)),
+    inv: perGood(() => 0), avgCost: perGood(() => 0), profit: perGood(() => 0), x: perGood(() => DISTRICT_IDS.map(() => 0)),
     loan: null,
     contract: null, board: null, rumour: null, insights: [], ending: null,
   };
@@ -128,11 +128,13 @@ export function createGame(seed: number): SimState {
 export const era = (day: number) => (day < C.eraII ? 1 : day < C.eraIII ? 2 : 3);
 /** How far the city has grown. A level comes by merit or by the calendar (LEVELS.byDay), so the city grows with both. */
 export const cityTier = (s: Pick<SimState, 'level'>) => TIER_AT.filter((level) => s.level >= level).length as Tier;
-const feast = (day: number) => day >= C.feastFrom && day <= C.feastTo; // Mahanavami
+/** Summer, monsoon, the Mahanavami season and the harvest, one after the other, C.season days each. */
+export const seasonOf = (day: number): SeasonId => SEASONS[Math.min(SEASONS.length - 1, Math.floor((day - 1) / C.season))]!;
+const feast = (day: number) => SEASON[seasonOf(day)].feast === true; // Mahanavami
 function demand(s: SimState, g: GoodId, i: number): number {
-  let m = 1;
+  const season = SEASON[seasonOf(s.day)];
+  let m = (season.all[g] ?? 1) * (season.local?.[DISTRICT_IDS[i]!]?.[g] ?? 1);
   if (era(s.day) === 3) m *= g === 'gem' || g === 'horse' ? 1.1 : 0.92;
-  if (feast(s.day) && i === 2) m *= 1.2; // at the Royal Centre
   return m;
 }
 export function midPrice(s: SimState, g: GoodId, d: DistrictId = s.at): number {
@@ -152,23 +154,44 @@ export const chestLoad = (s: Pick<SimState, 'chest'>) => GOODS.reduce((a, g) => 
 const chestValue = (s: SimState) => GOODS.reduce((a, g) => a + s.chest[g] * GOOD[g].base, 0);
 export const netWorth = (s: SimState) =>
   Math.round(s.cash + (cargoValue(s) + chestValue(s)) * 0.9 + HOMES[s.home].deposit + CARTS[s.cart]!.price * 0.5 - (s.loan?.owed ?? 0)
-    + RING.reduce((a, d) => a + standValue(s, d), 0));
-export const ringDistance = (a: DistrictId, b: DistrictId) => {
-  const k = Math.abs(ix(a) - ix(b));
-  return Math.min(k, RING.length - k);
-};
-export function isGated(a: DistrictId, b: DistrictId): boolean {
-  const lo = Math.min(ix(a), ix(b));
-  return Math.abs(ix(a) - ix(b)) === 1 && GATED_EDGES.includes(lo);
+    + DISTRICT_IDS.reduce((a, d) => a + standValue(s, d), 0));
+/** The index into EDGES of the road between a and b, or -1. */
+export const edgeOf = (a: DistrictId, b: DistrictId) => EDGES.findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a));
+/** Every district next door: the ring neighbours first (onward, then back), then the outer road. */
+const NEXT = new Map(DISTRICT_IDS.map((d) => {
+  const i = RING.indexOf(d), n = RING.length;
+  const ring = i < 0 ? [] : [RING[(i + 1) % n]!, RING[(i + n - 1) % n]!];
+  return [d, [...ring, ...EDGES.slice(n).flatMap(([p, q]) => (p === d ? [q] : q === d ? [p] : []))]];
+}));
+export const neighbours = (d: DistrictId): readonly DistrictId[] => NEXT.get(d)!;
+/** Breadth-first from `from` through the districts `open` lets in: each one's hop count and first step. */
+function walk(from: DistrictId, open: (d: DistrictId) => boolean) {
+  const via = new Map<DistrictId, DistrictId>([[from, from]]), hops = new Map([[from, 0]]);
+  for (const [d, k] of hops) for (const n of neighbours(d)) {
+    if (via.has(n) || !open(n)) continue;
+    via.set(n, d === from ? n : via.get(d)!);
+    hops.set(n, k + 1);
+  }
+  return { via, hops };
 }
-const LOCK_AT: Record<number, DistrictLock> = { 3: 'krishna_locked', 5: 'city_locked', 10: 'vitthala_locked' };
+const DIST = new Map(DISTRICT_IDS.map((d) => [d, walk(d, () => true).hops]));
+/** Fewest roads from a to b, the gates of closed districts ignored. */
+export const distance = (a: DistrictId, b: DistrictId): number => DIST.get(a)!.get(b)!;
+/** What the road between two neighbours costs: a toll gate, the coracle ferry, or nothing. */
+export const crossing = (a: DistrictId, b: DistrictId): Crossing | null => CROSSING[edgeOf(a, b)] ?? null;
+export const isGated = (a: DistrictId, b: DistrictId) => crossing(a, b) === 'toll';
+const LOCK_AT: Record<number, DistrictLock> = { 3: 'krishna_locked', 5: 'city_locked', 7: 'kamalapura_locked', 10: 'vitthala_locked', 11: 'anegundi_locked' };
 /** The only place that decides which districts are open. null = open. Sim, world, map and HUD all read it. */
 export const districtBlock = (s: Pick<SimState, 'level'>, d: DistrictId): DistrictLock | null =>
   s.level >= OPENS_AT[d] ? null : LOCK_AT[OPENS_AT[d]]!;
-/** Portal i joins RING[i] and RING[i + 1]; its bar is down while either side is closed. */
-export const portalBlock = (s: Pick<SimState, 'level'>, i: number): DistrictLock | null =>
-  districtBlock(s, RING[i]!) ?? districtBlock(s, RING[(i + 1) % RING.length]!);
+/** Road e (an index into EDGES) has its bar down while either end is closed. */
+export const portalBlock = (s: Pick<SimState, 'level'>, e: number): DistrictLock | null =>
+  districtBlock(s, EDGES[e]![0]) ?? districtBlock(s, EDGES[e]![1]);
 export const tollDue = (s: SimState) => Math.ceil(C.tollFlat + cargoValue(s) * C.tollRate * (1 - s.maryada / 250));
+/** Honna's fare over the Tungabhadra: by the load, double when the monsoon swells the river, less in the calm harvest. */
+export const ferryFare = (s: SimState) => Math.ceil((C.ferryFlat + cargoValue(s) * C.ferryRate) * SEASON[seasonOf(s.day)].ferry);
+/** What a trader here must keep back to leave again: the toll out of Vitthala, the fare back from Anegundi. */
+const exitFee = (s: SimState) => (s.at === 'vitthala_bazaar' ? tollDue(s) : s.at === 'anegundi' ? ferryFare(s) : 0);
 /** The only place that decides which panels and buttons are open. */
 export const featureUnlocked = (s: Pick<SimState, 'level'>, f: Feature) => s.level >= FEATURE[f];
 
@@ -200,26 +223,20 @@ export function tradeTag(s: SimState, g: GoodId): 'buy' | 'sell' | null {
   const block = buyBlock(s, g);
   return (block === null || block === 'cash' || block === 'capacity') && buyPrice(s, g) <= GOOD[g].base * 0.92 ? 'buy' : null;
 }
-/** The most the Max button buys. In Vitthala it leaves the toll home, so a first big load is never stranded. */
+/** The most the Max button buys. In Vitthala it leaves the toll home, in Anegundi the fare, so a big load is never stranded. */
 export function maxBuy(s: SimState, g: GoodId): number {
   const t: SimState = JSON.parse(JSON.stringify(s));
   let n = 0;
-  while (dispatch(t, { t: 'buy', good: g, qty: 1 })[0]?.t === 'traded' && (s.at !== 'vitthala_bazaar' || t.cash >= tollDue(t))) n++;
+  while (dispatch(t, { t: 'buy', good: g, qty: 1 })[0]?.t === 'traded' && t.cash >= exitFee(t)) n++;
   return n;
 }
-/** Hops to each open district, walking only through open ones. The first step is RING[first]. */
+const ROUTES = new Map<string, ReturnType<typeof walk>>();
+/** Hops to an open district, walking only through open ones; `first` is the next district on the way. */
 export function route(s: Pick<SimState, 'level' | 'at'>, to: DistrictId): { first: DistrictId; hops: number } | null {
-  const n = RING.length, from = ix(s.at);
-  const way = (step: number) => {
-    for (let k = 1; k < n; k++) {
-      const d = RING[(from + k * step) % n]!;
-      if (districtBlock(s, d)) return null;
-      if (d === to) return { first: RING[(from + step) % n]!, hops: k };
-    }
-    return null;
-  };
-  const [a, b] = [way(1), way(n - 1)];
-  return !a || (b && b.hops < a.hops) ? b : a;
+  const key = `${s.at}:${s.level}`;
+  let w = ROUTES.get(key);
+  if (!w) ROUTES.set(key, (w = walk(s.at, (d) => !districtBlock(s, d))));
+  return to !== s.at && w.via.has(to) ? { first: w.via.get(to)!, hops: w.hops.get(to)! } : null;
 }
 /**
  * Where a trader with no plan should walk next, from the city's usual prices only (never today's hidden ones):
@@ -228,7 +245,7 @@ export function route(s: Pick<SimState, 'level' | 'at'>, to: DistrictId): { firs
 export function tradeGoal(s: SimState): DistrictId {
   const k = s.contract;
   if (k && s.inv[k.good] >= k.qty) return k.to;
-  const open = RING.filter((d) => !districtBlock(s, d));
+  const open = DISTRICT_IDS.filter((d) => !districtBlock(s, d));
   const hops = (d: DistrictId) => (d === s.at ? 0 : route(s, d)?.hops ?? 9);
   const held = GOODS.filter((g) => s.inv[g] > 0).sort((a, b) => s.inv[b] * GOOD[b].base - s.inv[a] * GOOD[a].base)[0];
   let best = s.at, top = -Infinity;
@@ -237,7 +254,7 @@ export function tradeGoal(s: SimState): DistrictId {
   else for (const g of visibleGoods(s)) for (const d of open) {
     if (s.maryada < GOOD[g].minMaryada || GOOD[g].base * MULT[g][ix(d)]! * 1.1 > s.cash || (GOOD[g].importOnly && d !== 'vitthala_bazaar')) continue;
     if (g === 'horse' && !s.cart) continue;
-    for (const to of open) if (to !== d) offer(d, (MULT[g][ix(to)]! / MULT[g][ix(d)]! - 1.05 - GOOD[g].spoil / 2) / (0.5 + hops(d) + ringDistance(d, to)));
+    for (const to of open) if (to !== d) offer(d, (MULT[g][ix(to)]! / MULT[g][ix(d)]! - 1.05 - GOOD[g].spoil / 2) / (0.5 + hops(d) + distance(d, to)));
   }
   return best;
 }
@@ -247,7 +264,7 @@ export const endowCost = (s: SimState) => 50 * 2 ** s.gifts;
 export const payrollCost = (s: SimState) => s.workers.reduce((a, w) => a + WORKER[w].dailyWage, 0);
 export const dailyCost = (s: SimState) => HOMES[s.home].rent + CARTS[s.cart]!.upkeep + s.inv.horse * C.horseFeed;
 export const workWage = (s: SimState) =>
-  (s.at === 'pan_supari' || s.at === 'vitthala_bazaar' ? C.workWage + 4 : C.workWage) + CARTS[s.cart]!.workBonus;
+  (s.at === 'pan_supari' || s.at === 'vitthala_bazaar' || s.at === 'anegundi' ? C.workWage + 4 : C.workWage) + CARTS[s.cart]!.workBonus;
 
 export const visibleGoods = (s: SimState): readonly GoodId[] => GOODS.filter((g) => s.level >= GOOD[g].level);
 
@@ -316,7 +333,7 @@ export function bestPrice(s: SimState): Tip {
   let best: Tip = { good: 'pepper', at: 'hampi_bazaar', price: 0 }, top = 0;
   for (const good of visibleGoods(s)) {
     if (!s.inv[good] && (GOOD[good].importOnly || s.maryada < GOOD[good].minMaryada)) continue;
-    for (const at of RING) {
+    for (const at of DISTRICT_IDS) {
       if (at === s.at || districtBlock(s, at)) continue;
       const price = sellPrice(s, good, at), gain = price / (s.inv[good] ? Math.max(1, s.avgCost[good]) : buyPrice(s, good));
       if (gain > top) { top = gain; best = { good, at, price }; }
@@ -325,7 +342,7 @@ export function bestPrice(s: SimState): Tip {
   return best;
 }
 
-// ---------- the six bazaar stands ----------
+// ---------- the eight bazaar stands ----------
 export const standLevel = (d: DistrictId) => FEATURE[STANDS[d].kind === 'auction' ? 'auctions' : 'stands'];
 export const standOpen = (s: Pick<SimState, 'level'>, d: DistrictId) => s.level >= standLevel(d) && !districtBlock(s, d);
 /** What handing it back returns: the whole deposit, or half a charter's price. An overbid is never paid back. */
@@ -377,7 +394,10 @@ function advance(s: SimState, out: SimEvent[]) {
     if (!late && !(done && s.level === from)) break;
     s.level++;
   }
-  if (s.level > from) out.push({ t: 'levelUp', level: s.level });
+  if (s.level > from) {
+    if (!s.board && !s.contract && featureUnlocked(s, 'contracts')) s.board = makeContract(s);
+    out.push({ t: 'levelUp', level: s.level });
+  }
 }
 const mark = (s: SimState, id: Mark) => { if (!s.seen.includes(id)) s.seen.push(id); };
 
@@ -559,15 +579,16 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
     case 'travel': {
       const lock = districtBlock(s, c.to);
       if (lock) return no(lock);
-      if (ringDistance(s.at, c.to) !== 1) return no('not_adjacent');
+      if (edgeOf(s.at, c.to) < 0) return no('not_adjacent');
       if (s.watches < 1) return no('no_watches');
       let toll = 0;
-      if (isGated(s.at, c.to)) {
+      const via = crossing(s.at, c.to);
+      if (via) { // the toll gate or Honna's coracle; by night, the Smuggler Cove
         if (c.night) {
           if (roll(s) < nightRisk(s)) { caught(s, out); if (s.ending) return out; } else s.heat++;
         } else {
-          toll = tollDue(s);
-          if (s.cash < toll) { if (netWorth(s) > 0) learn(s, 'liquidity_vs_solvency', out); return no('toll'); }
+          toll = via === 'toll' ? tollDue(s) : ferryFare(s);
+          if (s.cash < toll) { if (netWorth(s) > 0) learn(s, 'liquidity_vs_solvency', out); return no(via === 'toll' ? 'toll' : 'fare'); }
           s.cash -= toll;
         }
       }
@@ -679,13 +700,14 @@ function liquidate(s: SimState, need: number, out: SimEvent[]) {
     s.cash += coin; s.home = 'loft';
     out.push({ t: 'home', id: 'loft', coin });
   }
-  for (const d of RING) if (s.stands[d] && s.cash < need) { s.cash += standValue(s, d); delete s.stands[d]; }
+  for (const d of DISTRICT_IDS) if (s.stands[d] && s.cash < need) { s.cash += standValue(s, d); delete s.stands[d]; }
   while (s.cart > 0 && s.cash < need) { s.cash += Math.floor(CARTS[s.cart]!.price * 0.5); s.cart--; }
 }
-function makeContract(s: SimState): Contract {
+function makeContract(s: SimState): Contract | null {
+  const destPool = DISTRICT_IDS.filter((d) => d !== s.at && !districtBlock(s, d));
+  if (!destPool.length) return null;
   const pool = GOODS.filter((g) => s.maryada >= GOOD[g].minMaryada && (!GOOD[g].importOnly || !districtBlock(s, 'vitthala_bazaar')) && (g !== 'horse' || s.cart > 0));
   const good = pool[Math.floor(roll(s) * pool.length)] ?? 'pepper';
-  const destPool = RING.filter((d) => d !== s.at && (d !== 'vitthala_bazaar' || !districtBlock(s, d)));
   const to = destPool[Math.floor(roll(s) * destPool.length)]!;
   const cart = CARTS[s.cart]!;
   const qty = good === 'horse' ? Math.max(1, cart.horses >> 1) : good === 'gem' ? Math.min(2, cart.gems)
@@ -709,7 +731,7 @@ function endDay(s: SimState, out: SimEvent[]) {
   const stands: StandReport[] = [];
   // a good address is noticed every night, so is a day of honest profit, and so is every fairly priced stand
   let goodwill = HOMES[s.home].maryada + (s.traded ? 1 : 0);
-  for (const at of RING) {
+  for (const at of DISTRICT_IDS) {
     const own = s.stands[at];
     if (!own) continue;
     const { kind, dues } = STANDS[at];
@@ -778,7 +800,7 @@ function endDay(s: SimState, out: SimEvent[]) {
     const { event, willHappen } = s.rumour;
     const e = EVENTS.find((k) => k.id === event)!;
     if (willHappen) {
-      RING.forEach((d, i) => { if (e.at === 'all' || e.at.includes(d)) s.x[e.good][i]! += e.shock; });
+      DISTRICT_IDS.forEach((d, i) => { if (e.at === 'all' || e.at.includes(d)) s.x[e.good][i]! += e.shock; });
       if (event === 'royal_preemption') learn(s, 'monopoly_preemption', out);
     } else learn(s, 'asymmetric_information', out);
     out.push({ t: 'news', event, happened: willHappen });

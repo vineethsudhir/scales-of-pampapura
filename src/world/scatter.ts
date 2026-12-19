@@ -3,7 +3,7 @@ import { CATALOG } from '../models/catalog.ts';
 import { buildModel } from '../models/index.ts';
 import { rng } from '../models/kit.ts';
 import type { ModelId } from '../models/types.ts';
-import { BARRIERS, DOORS, doorstep, KAMALAPURA_TANK, MATANGA, PLACES, PORTALS, RIVER_Z, ROAD_HALF, ROADS, WORLD } from './layout.ts';
+import { BARRIERS, DOORS, doorstep, KAMALAPURA_TANK, MATANGA, PLACES, PORTALS, RIVER_Z, riverNorthBankZ, ROAD_HALF, ROADS, WORLD } from './layout.ts';
 
 function firstMesh(group: THREE.Group): THREE.Mesh | null {
   let found: THREE.Mesh | null = null;
@@ -51,7 +51,7 @@ function distToSeg(px: number, pz: number, x0: number, z0: number, x1: number, z
 function isClearForProp(x: number, z: number, pad: number): boolean {
   if (x < WORLD.minX + 2.5 || x > WORLD.maxX - 2.5 || z < RIVER_Z + 2.2 || z > WORLD.maxZ - 3.5) return false;
   // Keep Kamalapura Tank clear
-  if (x >= KAMALAPURA_TANK.x0 - 2 && x <= KAMALAPURA_TANK.x1 + 2 && z >= KAMALAPURA_TANK.z0 - 2) return false;
+  if (x >= KAMALAPURA_TANK.x0 - 2 && x <= KAMALAPURA_TANK.x1 + 2 && z >= KAMALAPURA_TANK.z0 - 2 && z <= KAMALAPURA_TANK.z1 + 2) return false;
   for (const poly of ROADS) {
     for (let i = 0; i < poly.length - 1; i++) {
       const [x0, z0] = poly[i]!;
@@ -134,7 +134,7 @@ export function buildScatter(): THREE.Group {
   const banyans: { x: number; z: number; ry: number; sx: number; sy: number; sz: number }[] = [];
   const singles: { x: number; z: number; ry: number; sx: number; sy: number; sz: number }[] = [];
 
-  for (let i = 0; i < 780; i++) {
+  for (let i = 0; i < 960; i++) {
     const x = WORLD.minX + 3 + rand() * (WORLD.maxX - WORLD.minX - 6);
     const z = RIVER_Z + 2.5 + rand() * (WORLD.maxZ - RIVER_Z - 6);
     if (!isClearForProp(x, z, 1.4)) continue;
@@ -178,10 +178,10 @@ export function buildScatter(): THREE.Group {
     }
   }
 
-  // Far-bank Anjanadri & Anegundi boulders across the northern Tungabhadra
+  // Far-bank Anjanadri boulders across the northern Tungabhadra, west of Anegundi's lanes
   for (let i = 0; i < 60; i++) {
-    const x = WORLD.minX + 4 + rand() * (WORLD.maxX - WORLD.minX - 8);
-    const z = WORLD.minZ + 2 + rand() * 8;
+    const x = WORLD.minX + 4 + rand() * (24 - WORLD.minX);
+    const z = riverNorthBankZ(x) - 4 - rand() * 34;
     singles.push({
       x,
       z,

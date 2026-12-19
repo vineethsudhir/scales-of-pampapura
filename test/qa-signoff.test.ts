@@ -5,7 +5,7 @@ import { C, HOMES, RING, WORKER } from '../src/sim/data.ts';
 import { createGame, dailyCost, dispatch } from '../src/sim/engine.ts';
 import type { SimState } from '../src/sim/engine.ts';
 import { PlayerController } from '../src/engine/player.ts';
-import { DISTRICTS, PORTALS } from '../src/world/layout.ts';
+import { DISTRICTS, PORTALS, portalEnds } from '../src/world/layout.ts';
 import { GameUI } from '../src/ui/ui.ts';
 import type { UiCallbacks } from '../src/ui/ui.ts';
 import { EVENT_TEXT, FALSE_RUMOUR } from '../src/ui/text.ts';
@@ -19,7 +19,7 @@ const mkUi = () => {
 };
 
 test('P0-1 Turn Back never strands the player inside a gateway', () => {
-  for (const [i, p] of PORTALS.entries()) for (const me of [RING[i]!, RING[(i + 1) % RING.length]!]) {
+  for (const [i, p] of PORTALS.entries()) for (const me of p.ferry ? [portalEnds(p)[p.face ?? 0]] : portalEnds(p)) {
     const spawn = DISTRICTS.find((d) => d.id === me)!.spawn;
     const sign = Math.sign(p.axis === 'x' ? spawn[0] - p.x : spawn[1] - p.z);
     for (let q = -p.half; q <= p.half; q += 0.25) {
@@ -143,12 +143,12 @@ test('P1-8 every accepted command autosaves', () => {
 test('P2 guild contracts never target the district they are posted in', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const s = createGame(seed);
-    assert.notEqual(s.board!.to, s.at);
+    assert.equal(s.board, null);
     for (const level of [5, 10]) {
       const r = rich(seed, { level, board: null, at: RING[seed % RING.length]! });
       dispatch(r, { t: 'endDay' });
-      assert.notEqual(r.board!.to, r.at);
-      if (level === 5) assert.notEqual(r.board!.to, 'vitthala_bazaar');
+      assert.ok(r.board !== null && r.board.to !== r.at && Number.isFinite(r.board.reward));
+      if (level === 5) assert.notEqual(r.board.to, 'vitthala_bazaar');
     }
   }
 });
@@ -176,10 +176,10 @@ test('P1-7 + P2 UI copy: Maryada explained once it matters, no ending spoilers b
   s.day = 12;
   ui.render(s, null);
   assert.match(root.innerHTML, /Three doors/);
-  assert.match(root.innerHTML, /Day 20, Pan Supari · 💰\d+\/7500 · ★10\/50/);
-  s.day = 22;
+  assert.match(root.innerHTML, new RegExp(`Day ${C.courtDay}, Pan Supari · 💰\\d+/${C.seatWorth} · ★10/${C.seatMaryada}`));
+  s.day = C.courtDay + 2;
   ui.render(s, null);
-  assert.doesNotMatch(root.innerHTML, /Day 20, Pan Supari/, 'a door that has closed is gone');
+  assert.doesNotMatch(root.innerHTML, new RegExp(`Day ${C.courtDay}, Pan Supari`), 'a door that has closed is gone');
   s.ending = 'chandragiri';
   ui.setPanel({ kind: 'ending' }, s);
   assert.doesNotMatch(root.innerHTML, /Reflections/, 'nothing learned, nothing to show');

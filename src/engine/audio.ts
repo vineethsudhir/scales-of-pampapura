@@ -86,6 +86,33 @@ export class AudioCue {
     if (this.settings.music) this.music?.start();
   }
 
+  private noiseBuf?: AudioBuffer;
+
+  /** Band-passed white noise whose centre falls as it fades, like water settling */
+  private noise(gain: number, dur: number, hz: number) {
+    if (this.muted || !this.ctx || !this.buses) return;
+    const now = this.ctx.currentTime;
+    if (!this.noiseBuf) {
+      this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(hz, now);
+    bp.frequency.exponentialRampToValueAtTime(hz * 0.4, now + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(gain, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(bp).connect(g).connect(this.buses.sfx);
+    src.start(now, Math.random() * 0.5);
+    src.stop(now + dur + 0.02);
+  }
+
   private tone(freq: number, dur: number, type: OscillatorType = 'triangle', gain = 0.08, delay = 0) {
     if (this.muted || !this.ctx || !this.buses) return;
     const now = this.ctx.currentTime + delay;
@@ -124,8 +151,15 @@ export class AudioCue {
 
   gate() {
     this.unlock();
-    this.tone(220, 0.14, 'square', 0.05, 0);
-    this.tone(185, 0.18, 'square', 0.05, 0.1);
+    this.tone(220, 0.16, 'square', 0.08, 0);
+    this.tone(185, 0.22, 'square', 0.08, 0.1);
+    this.tone(110, 0.4, 'triangle', 0.1, 0.1);
+  }
+
+  /** Stepping into the tank or canal (big), or one wading stride (small) */
+  splash(big = true) {
+    this.unlock();
+    this.noise(big ? 0.16 : 0.05, big ? 0.32 : 0.18, big ? 1400 : 900);
   }
 
   warn() {

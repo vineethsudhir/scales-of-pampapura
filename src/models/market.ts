@@ -1,5 +1,6 @@
 import { CATALOG } from './catalog.ts';
 import { Kit, rng } from './kit.ts';
+import { LANDSCAPE } from './landscape.ts';
 import type { PalKey } from './palette.ts';
 import type { BuilderMap, MarketId, ModelBuilder } from './types.ts';
 
@@ -301,6 +302,79 @@ function entrance(k: Kit, w: number, h: number, y: number, z: number, carved: bo
   k.part('door', door, { x: -w / 2, y, z: z + .19 });
 }
 
+const jetty: ModelBuilder = () => {
+  const k = new Kit(), lantern = new Kit();
+  for (let i = 0; i < 4; i++) k.box(6.8, .64 - .16 * i, .5, i % 2 ? 'granite' : 'dressedStone',
+    { z: -.15 + .5 * i });
+  for (let i = 0; i < 8; i++) k.box(4.2, .14, .31, i % 3 ? 'wood' : 'woodDark',
+    { x: -1.25, y: .5, z: -.56 - .32 * i });
+  for (const x of [-3.15, .65]) {
+    k.box(.24, .26, 2.56, 'woodDark', { x, y: .24, z: -1.68 });
+    for (const z of [-2.5, -.7]) k.cyl(.14, .17, x < 0 && z > -1 ? 3 : 1.25, 'woodDark', { x, z }, 6);
+    for (const y of [.66, .75, .84]) k.cyl(.22, .2, .08, 'sand', { x, y, z: -2.5 }, 6);
+  }
+  k.box(.8, .06, .06, 'sand', { x: 1, y: .7, z: -2.5, rz: -.2 })
+    .box(1.4, .15, .18, 'wood', { x: -2.7, y: 2.8, z: -.7 });
+  lamp(lantern, 0, -.8, 0);
+  lantern.cone(.34, .24, 'gold', { y: -.4 }).box(.06, .2, .06, 'gold', { y: -.2 });
+  const root = k.part('lantern', lantern, { x: -2.3, y: 2.8, z: -.7 }).finish('coracle_jetty');
+  const boat = LANDSCAPE.coracle();
+  boat.name = 'boat';
+  boat.position.set(2.1, 0, -1.7);
+  return root.add(boat);
+};
+
+const bastion: ModelBuilder = ({ seed } = {}) => {
+  const k = new Kit();
+  masonry(k, 0, 0, 9.8, 6.3, 4.2, 5, rng(seed), .12);
+  entrance(k, 2.8, 3.4, .01, 3.15, false, true);
+  k.prism([[-2.2, 0], [-1.4, 0], [-1.4, 2.1], [-1, 2.8], [0, 3.35], [1, 2.8],
+    [1.4, 2.1], [1.4, 0], [2.2, 0], [2.2, 4.2], [-2.2, 4.2]], 1.4, 'graniteDark', { z: 3.25 })
+    .box(4.6, .26, 1.1, 'graniteLight', { y: 4.2, z: 3.45 })
+    .box(9.2, .26, 5.8, 'schist', { y: 4.2 });
+  for (const s of sides) {
+    for (let i = -2; i <= 2; i++) {
+      const x = i * 1.12, z = s * 2.5;
+      k.box(.86, .4, .76, 'granite', { x, y: 4.46, z })
+        .box(.54, .28, .7, 'dressedStone', { x, y: 4.86, z });
+    }
+    for (const t of sides) {
+      const x = 4.05 * s, z = 2.55 * t;
+      k.cyl(1.36, 1.44, 1.25, 'schist', { x, z })
+        .cyl(1.16, 1.34, 3.35, 'graniteDark', { x, y: 1.25, z })
+        .cyl(1.4, 1.16, .4, 'granite', { x, y: 4.6, z })
+        .cyl(1.4, 1.4, .28, 'dressedStone', { x, y: 5, z });
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        k.box(.56, .64, .48, 'graniteLight', { x: x + Math.sin(a), y: 5.28, z: z + Math.cos(a), ry: a });
+      }
+    }
+  }
+  k.box(.14, 2.7, .14, 'woodDark', { x: -1, y: 4.46 });
+  const flag = new Kit().prism([[0, 0], [0, -1.2], [1, -.8], [1, .1]], .08, 'vermilion', { ry: -.3 })
+    .prism([[0, 0], [0, -.9], [1.4, -.7]], .08, 'turmeric', { x: .95, y: .1, z: .29, ry: .4 });
+  return k.part('banner', flag, { x: -1, y: 7 }).finish('anegundi_bastion');
+};
+
+const gatehouse: ModelBuilder = ({ seed } = {}) => {
+  const k = new Kit(), random = rng(seed);
+  // All overhangs begin above the 4 m caravan clearance.
+  for (const { x } of CATALOG.kamalapura_arch.colliders) {
+    masonry(k, x, 0, 2.76, 4.5, 4.02, 5, random);
+    for (let i = 0; i < 3; i++) k.box(2.7 + i * .32, .15, 4.6 + .2 * i, i === 1 ? 'graniteDark' : 'graniteLight',
+      { x: x - Math.sign(x) * .16 * i, y: 4.02 + .15 * i });
+  }
+  for (const s of sides) for (let i = -2; i <= 2; i++) pillar(k, i * 2.1, 4.65, s * 1.8, 1, 'dressedStone');
+  k.box(10, .18, 5, 'graniteDark', { y: 4.47 })
+    .box(10, .12, 5, 'woodDark', { y: 5.65 })
+    .prism([[-2.5, 0], [0, .34], [2.5, 0]], 10, 'terracotta', { y: 5.77, ry: quarterTurn })
+    .box(9.9, .12, .34, 'graniteRust', { y: 6.04 });
+  for (const s of sides) for (let i = -7; i <= 7; i++)
+    k.box(.08, .08, 2.5, 'graniteRust', { x: i * .68, y: 5.9, z: s * 1.24, rx: s * .135 });
+  for (let i = -2; i <= 2; i++) k.cone(.24, .23, 'dressedStone', { x: i * 2.1, y: 6.16 });
+  return k.finish('kamalapura_arch');
+};
+
 const guildHall: ModelBuilder = () => {
   const k = new Kit();
   k.box(8.88, .34, 6.92, 'graniteDark')
@@ -590,6 +664,9 @@ export const MARKET: BuilderMap<MarketId> = {
   stall_horse: corral,
   gateway_zigzag: gateway,
   wall_segment: wall,
+  coracle_jetty: jetty,
+  anegundi_bastion: bastion,
+  kamalapura_arch: gatehouse,
   guild_hall: guildHall,
   warehouse,
   house_residence: streetHouse('house_residence'),

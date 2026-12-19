@@ -1,5 +1,6 @@
-import { C, CHOICES, HOME_LADDER, LEVELS, PRICINGS, RING, STANDS, TIER_AT } from '../sim/data.ts';
-import type { DistrictId, HomeId } from '../sim/data.ts';
+import { C, CHOICES, DISTRICT_IDS, HOME_LADDER, LEVELS, OPENS_AT, PRICINGS, SEASONS, STANDS, TIER_AT } from '../sim/data.ts';
+import type { DistrictId, HomeId, SeasonId } from '../sim/data.ts';
+import { seasonOf } from '../sim/engine.ts';
 import type { Ending, SimState } from '../sim/engine.ts';
 import { TRACK_LIST } from '../engine/music.ts';
 import type { Cue, StingerId } from '../engine/music.ts';
@@ -28,6 +29,16 @@ export function jumpToLevel(s: SimState, level: number) {
   s.day = first[level] ?? Math.min(s.day, LEVELS[level - 1]!.byDay - 1);
   s.watches = C.watches;
   s.choices = s.choices.filter((id) => CHOICES[id].level < level);
+}
+
+/** Moves the calendar to the first morning of a season; levels the calendar owes arrive with the next command. */
+export function jumpToSeason(s: SimState, id: SeasonId) {
+  s.day = 1 + SEASONS.indexOf(id) * C.season;
+  s.watches = C.watches;
+}
+/** Opens a district if it is not yet, so a teleport there never lands behind a closed bar. */
+export function openFor(s: SimState, d: DistrictId) {
+  if (s.level < OPENS_AT[d]) jumpToLevel(s, OPENS_AT[d]);
 }
 
 /** Dev-only testing overlay. Tree-shaken completely out of production builds via import.meta.env.DEV. */
@@ -67,9 +78,14 @@ export function mountDebugMenu(api: DebugBridge) {
             <button data-d="bids" style="${btnStyle}">New Bids</button>
           </div>
         </div>
-        <div style="margin-bottom:6px;"><b>Teleport</b>
+        <div style="margin-bottom:6px;"><b>Teleport</b> <span style="opacity:.7">(opens the district)</span>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
-            ${RING.map((d) => `<button data-d="tp" data-v="${d}" style="${btnStyle}${s.at === d ? 'background:#3fa796;' : ''}">${d.replace('_bazaar', '').replace('_quarter', '')}</button>`).join('')}
+            ${DISTRICT_IDS.map((d) => `<button data-d="tp" data-v="${d}" style="${btnStyle}${s.at === d ? 'background:#3fa796;' : ''}">${d.replace('_bazaar', '').replace('_quarter', '')}</button>`).join('')}
+          </div>
+        </div>
+        <div style="margin-bottom:6px;"><b>Season</b> <span style="opacity:.7">${seasonOf(s.day)}</span>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
+            ${SEASONS.map((id) => `<button data-d="season" data-v="${id}" style="${btnStyle}${seasonOf(s.day) === id ? 'background:#3fa796;' : ''}">${id}</button>`).join('')}
           </div>
         </div>
         <div style="margin-bottom:6px;"><b>Homes &amp; Interiors</b>
@@ -87,9 +103,7 @@ export function mountDebugMenu(api: DebugBridge) {
             <button data-d="watches" style="${btnStyle}">4 Watches</button>
             <button data-d="oxcart" style="${btnStyle}">Oxcart</button>
             <button data-d="clean" style="${btnStyle}">Clear Debt/Heat</button>
-            <button data-d="day" data-v="20" style="${btnStyle}">Day 20</button>
-            <button data-d="day" data-v="22" style="${btnStyle}">Day 22</button>
-            <button data-d="day" data-v="28" style="${btnStyle}">Day 28</button>
+            ${[C.courtDay, C.voyageFrom + 1, C.days].map((d) => `<button data-d="day" data-v="${d}" style="${btnStyle}">Day ${d}</button>`).join('')}
           </div>
         </div>
         <div style="margin-bottom:6px;"><b>Music Tracks</b>
@@ -100,7 +114,7 @@ export function mountDebugMenu(api: DebugBridge) {
         </div>
         <div style="margin-bottom:6px;"><b>Stingers</b>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
-            ${(['stageUp', 'gateCross', 'endingGood', 'endingBad'] as StingerId[]).map((id) => `<button data-d="stinger" data-v="${id}" style="${btnStyle}">${id}</button>`).join('')}
+            ${(['stageUp', 'gateCross', 'barLift', 'endingGood', 'endingBad'] as StingerId[]).map((id) => `<button data-d="stinger" data-v="${id}" style="${btnStyle}">${id}</button>`).join('')}
           </div>
         </div>
         <div><b>Endings / Save</b>
@@ -123,14 +137,18 @@ export function mountDebugMenu(api: DebugBridge) {
       api.mutate((s) => jumpToLevel(s, Number(val)));
       api.showStory();
     }
-    else if (cmd === 'tp') api.teleport(val as DistrictId);
+    else if (cmd === 'tp') {
+      api.mutate((s) => openFor(s, val as DistrictId));
+      api.teleport(val as DistrictId);
+    }
+    else if (cmd === 'season') api.mutate((s) => jumpToSeason(s, val as SeasonId));
     else if (cmd === 'enter') api.enter(val as InteriorKind, el.dataset.home as HomeId | undefined);
     else if (cmd === 'chest') api.mutate((s) => { s.chest = { betel: 8, pepper: 12, textile: 4, porcelain: 4, gem: 1, horse: 0 }; });
     else if (cmd === 'cash') api.mutate((s) => { s.cash += Number(val); });
     else if (cmd === 'mary') api.mutate((s) => { s.maryada = Math.min(100, s.maryada + Number(val)); });
     else if (cmd === 'watches') api.mutate((s) => { s.watches = 4; });
     else if (cmd === 'oxcart') api.mutate((s) => { s.cart = 2; });
-    else if (cmd === 'stands') api.mutate((s) => RING.forEach((d, i) => { s.stands[d] ??= { mode: PRICINGS[i % 3]!, paid: STANDS[d].price }; }));
+    else if (cmd === 'stands') api.mutate((s) => DISTRICT_IDS.forEach((d, i) => { s.stands[d] ??= { mode: PRICINGS[i % 3]!, paid: STANDS[d].price }; }));
     else if (cmd === 'bids') api.mutate((s) => { s.bids = []; s.auction = null; });
     else if (cmd === 'clean') api.mutate((s) => { s.loan = null; s.heat = 0; s.destitute = false; s.defaults = 0; });
     else if (cmd === 'day') api.mutate((s) => { s.day = Number(val); s.watches = 4; });

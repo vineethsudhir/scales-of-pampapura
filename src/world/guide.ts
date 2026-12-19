@@ -1,10 +1,10 @@
-import { C, CARTS, GOOD, RING } from '../sim/data.ts';
+import { C, CARTS, GOOD } from '../sim/data.ts';
 import type { DistrictId } from '../sim/data.ts';
-import { buyBlock, buyPrice, openChoices, route, tollDue, tradeGoal, tradeTag, visibleGoods, voyageReady } from '../sim/engine.ts';
+import { buyBlock, buyPrice, ferryFare, openChoices, route, tollDue, tradeGoal, tradeTag, visibleGoods, voyageReady } from '../sim/engine.ts';
 import type { SimState } from '../sim/engine.ts';
 import { blockedAt } from '../engine/player.ts';
 import { CATALOG } from '../models/catalog.ts';
-import { DISTRICTS, PLACES, PORTALS, WORLD } from './layout.ts';
+import { DISTRICTS, PLACES, PORTALS, portalTo, WORLD } from './layout.ts';
 import type { Place } from './layout.ts';
 
 /** Where the arrow leads. Levels not listed are about growing rich, so it leads to the next good trade. */
@@ -37,10 +37,9 @@ export function guidePoint(s: SimState): { x: number; z: number; place: Place | 
   if (goal.at === s.at) return { x: goal.place.x, z: goal.place.z, place: goal.place };
   const first = route(s, goal.at)?.first;
   if (!first) return null;
-  const [a, b] = [RING.indexOf(s.at), RING.indexOf(first)];
-  const p = PORTALS[(a + 1) % RING.length === b ? a : b]!;
+  const p = PORTALS[portalTo(s.at, first)]!;
   const to = DISTRICTS.find((d) => d.id === first)!.spawn;
-  const past = p.gate ? 0 : 2;
+  const past = p.gate || p.ferry ? 0 : 2;
   return p.axis === 'x'
     ? { x: p.x + Math.sign(to[0] - p.x) * past, z: p.z, place: null }
     : { x: p.x, z: p.z + Math.sign(to[1] - p.z) * past, place: null };
@@ -123,7 +122,7 @@ export function nextTap(s: SimState, mode: AssistMode = 'full', pulseLeft = 0): 
   if (openChoices(s).length || mode === 'off' || mode === 'minimal') return null;
   if (mode === 'adaptive' && !isUnlockLevel(s.level) && pulseLeft <= 0) return null;
   if (s.level === 1) return 'work';
-  const toll = s.at === 'vitthala_bazaar' ? tollDue(s) : 0;
+  const toll = s.at === 'vitthala_bazaar' ? tollDue(s) : s.at === 'anegundi' ? ferryFare(s) : 0;
   const deal = (g: ReturnType<typeof visibleGoods>[number]) => {
     const tag = tradeTag(s, g);
     return tag === 'sell' || (tag === 'buy' && !GOOD[g].spoil && !buyBlock(s, g) && s.cash - buyPrice(s, g) >= toll);

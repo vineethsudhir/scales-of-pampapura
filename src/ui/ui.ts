@@ -1,4 +1,4 @@
-import { CARTS, C, CHOICES, EVENTS, FEATURE, GOOD, GOODS, HOME_LADDER, HOMES, LEVELS, MULT, PRICING, PRICINGS, RING, STANDS, WORKER, WORKERS_LIST } from '../sim/data.ts';
+import { CARTS, C, CHOICES, DISTRICT_IDS, EVENTS, FEATURE, GOOD, GOODS, HOME_LADDER, HOMES, LEVELS, MULT, PRICING, PRICINGS, STANDS, WORKER, WORKERS_LIST } from '../sim/data.ts';
 import type { ChoiceId, DeedId, DistrictId, GoodId, HomeId, Path, Pricing, WorkerId } from '../sim/data.ts';
 import {
   auctionStep,
@@ -8,15 +8,17 @@ import {
   chestLoad,
   cityTier,
   creditLimit,
+  crossing,
   dailyCost,
   deedBlock,
+  distance,
   districtBlock,
   endowCost,
   era,
   featureUnlocked,
+  ferryFare,
   hireBlock,
   homeBlock,
-  isGated,
   levelGoals,
   load,
   maxBuy,
@@ -26,7 +28,7 @@ import {
   pathOf,
   payrollCost,
   portalBlock,
-  ringDistance,
+  seasonOf,
   seatOpen,
   sellPrice,
   standBlock,
@@ -52,7 +54,7 @@ import type { Cue } from '../engine/music.ts';
 import type { NearbyInteractable, PortalEvent } from '../engine/player.ts';
 import { ASSIST_LABEL, guideGoal, nextTap, stallPanel } from '../world/guide.ts';
 import type { AssistMode } from '../world/guide.ts';
-import { DOORS } from '../world/layout.ts';
+import { DOORS, PORTALS } from '../world/layout.ts';
 import type { InteriorKind } from '../world/layout.ts';
 import type { ModelId } from '../models/types.ts';
 import {
@@ -73,6 +75,7 @@ import {
   ICON,
   INSIGHT_TEXT,
   isLock,
+  legacyLine,
   LEVEL_TEXT,
   levelBeat,
   levelOpens,
@@ -81,6 +84,8 @@ import {
   PATH_INFO,
   PRICING_INFO,
   REFUSAL_TEXT,
+  RIVAL_LINE,
+  SEASON_INFO,
   signed,
   STAND_KIND,
   STAND_NAME,
@@ -159,6 +164,8 @@ const SHORT_DISTRICT: Record<DistrictId, string> = {
   moorish_quarter: 'Moorish',
   vitthala_bazaar: 'Vitthala',
   soolai_bazaar: 'Soolai',
+  kamalapura: 'Kamalapura',
+  anegundi: 'Anegundi',
 };
 
 const structBuy = (g: GoodId, i: number) =>
@@ -168,9 +175,9 @@ const structSell = (g: GoodId, i: number) =>
 
 /** Unlocked-district cheap/dear route hint for a good row in Trade (post-spread/rounding, never leaks locked areas or daily noise). */
 function goodRouteHint(state: SimState, g: GoodId, block: string | null): string {
-  const open = RING.map((d, i) => ({ d, i })).filter(({ d }) => !districtBlock(state, d));
+  const open = DISTRICT_IDS.map((d, i) => ({ d, i })).filter(({ d }) => !districtBlock(state, d));
   if (open.length < 2) return '';
-  const here = RING.indexOf(state.at);
+  const here = DISTRICT_IDS.indexOf(state.at);
   const hereBuy = buyPrice(state, g);
   const hereSell = sellPrice(state, g);
   const heldCost = Math.round(state.avgCost[g]);
@@ -199,7 +206,7 @@ function goodRouteHint(state: SimState, g: GoodId, block: string | null): string
 
 /** Per-district cheap/dear icon badges across currently unlocked districts (only when structural sell > structural buy; zero extra words). */
 function districtMarketBadges(state: SimState): Map<DistrictId, { cheap: string; dear: string; carry: string }> {
-  const open = RING.map((d, i) => ({ d, i })).filter(({ d }) => !districtBlock(state, d));
+  const open = DISTRICT_IDS.map((d, i) => ({ d, i })).filter(({ d }) => !districtBlock(state, d));
   const out = new Map<DistrictId, { cheap: string; dear: string; carry: string }>();
   for (const { d } of open) out.set(d, { cheap: '', dear: '', carry: '' });
   if (open.length < 2) return out;
@@ -497,6 +504,7 @@ export class GameUI {
         <div class="ht-panel ht-hud-card">
           <div class="ht-row">
             <span class="ht-title-tag">Day ${state.day}/${C.days}</span>
+            <span class="ht-season" title="${SEASON_INFO[seasonOf(state.day)].name}">${SEASON_INFO[seasonOf(state.day)].icon}</span>
             <span class="ht-pips" title="Watches left today">${pips}</span>
           </div>
           <div class="ht-sub"><b>${esc(DISTRICT_NAME[state.at])}</b> <span class="ht-tier" title="City: ${esc(TIER_INFO[cityTier(state)].name)}">${TIER_INFO[cityTier(state)].mark}</span></div>
@@ -545,10 +553,10 @@ export class GameUI {
   private door(state: SimState, path: Path, full = true): string {
     const counts = (worth: number, maryada: number) => `${ICON.worth}${netWorth(state)}/${worth} · ${ICON.maryada}${state.maryada}/${maryada}${state.loan ? ' · 🏦✗' : ''}`;
     const text = {
-      council: () => [full && 'Day 20, Pan Supari', counts(C.seatWorth, C.seatMaryada) + (state.heat ? ` · ${ICON.heat}✗` : '')],
-      voyage: () => [full && 'Days 21–25, Vitthala', counts(C.voyageWorth, C.voyageMaryada)],
+      council: () => [full && `Day ${C.courtDay}, Pan Supari`, counts(C.seatWorth, C.seatMaryada) + (state.heat ? ` · ${ICON.heat}✗` : '')],
+      voyage: () => [full && `Days ${C.voyageFrom}–${C.voyageTo}, Vitthala`, counts(C.voyageWorth, C.voyageMaryada)],
       shadow: () => ['Night road', `${Math.round(nightRisk(state) * 100)}% caught`],
-      survivor: () => ['Day 28, the road south'],
+      survivor: () => [`Day ${C.days}, the road south`],
     }[path]();
     return [full && PATH_INFO[path].icon, text.filter(Boolean).join(' · ')].filter(Boolean).join(' ');
   }
@@ -577,7 +585,7 @@ export class GameUI {
   }
 
   private promptText(nearby: NearbyInteractable, state: SimState): string {
-    const lock = nearby.portalIndex !== undefined && portalBlock(state, nearby.portalIndex);
+    const lock = nearby.portalIndex !== undefined && portalBlock(state, PORTALS[nearby.portalIndex]!.edge);
     if (lock) return lockText(lock);
     const npc = nearby.kind === 'npc' && NPC_PROFILES[nearby.place?.id ?? ''];
     if (npc) return npc.name;
@@ -696,6 +704,7 @@ export class GameUI {
     const job = {
       hampi_bazaar: 'Haul pepper', krishna_bazaar: 'Tend the sluices', pan_supari: 'Carry festival timber',
       moorish_quarter: 'Carry bales', vitthala_bazaar: 'Unload crates', soolai_bazaar: 'Sweep the gem row',
+      kamalapura: 'Load caravans', anegundi: 'Pole coracles',
     }[state.at];
     const cards = WORKERS_LIST.filter((w) => hireBlock(state, w) !== 'level_locked').map((w) => {
       const def = WORKER[w];
@@ -713,7 +722,7 @@ export class GameUI {
         </div>
       `;
     }).join('');
-    const stands = RING.filter((d) => state.stands[d] || (d === state.at && standOpen(state, d))).map((d) => {
+    const stands = DISTRICT_IDS.filter((d) => state.stands[d] || (d === state.at && standOpen(state, d))).map((d) => {
       const own = state.stands[d];
       return `<button class="ht-btn ${own ? 'ht-owned' : 'ht-btn-primary'}" data-act="open-stand" data-at="${d}">${own ? PRICING_INFO[own.mode].icon : '➕'} ${SHORT_DISTRICT[d]}</button>`;
     }).join('');
@@ -760,8 +769,9 @@ export class GameUI {
         `<div class="ht-grid-2">${btn('walk-away', 'Walk away', false, 'ht-big')}${btn('raise', `Bid 🪙${next} (+${step})`, state.cash < next, `ht-big ${next > value ? 'ht-btn-danger' : 'ht-btn-primary'}`)}</div>`);
     }
     if (blk(0)) return shell(line, opened, `<div>${REFUSAL_TEXT[blk(0)!]}</div>`);
-    if (kind === 'auction') return shell(line, worth, btn('open-auction', `🔨 Face the ${AUCTION_RIVAL[at]} · from 🪙${price}`, !!blk(price + auctionStep(at)), 'ht-btn-primary ht-big'));
-    return shell(line, `<div>Worth about 🪙<b>${value}</b> by Day ${C.days} <span class="ht-sub">· against ${TENDER_RIVALS.join(', ')}</span></div>`,
+    const rival = (name: string) => (RIVAL_LINE[name] ? `<div class="ht-sub">${esc(RIVAL_LINE[name])}</div>` : '');
+    if (kind === 'auction') return shell(line, worth, rival(AUCTION_RIVAL[at]!), btn('open-auction', `🔨 Face the ${AUCTION_RIVAL[at]} · from 🪙${price}`, !!blk(price + auctionStep(at)), 'ht-btn-primary ht-big'));
+    return shell(line, `<div>Worth about 🪙<b>${value}</b> by Day ${C.days}</div>`, rival(TENDER_RIVALS[0]),
       btn('pledge', `${this.pledge ? '☑' : '☐'} ⚖ Pledge fair prices · 📜+${tenderScore(state, at, 0, true) - tenderScore(state, at, 0, false)}`, false, this.pledge ? 'ht-btn-good' : '', `aria-pressed="${this.pledge}"`),
       `<div class="ht-grid-3">${tenderBids(at).map((coin, i) => btn('tender', `<b>Bid 🪙${coin}</b><b>📜 ${tenderScore(state, at, coin, this.pledge)}</b>`, !!blk(coin), 'ht-choice ht-btn-primary', `data-bid="${i}"`)).join('')}</div>`);
   }
@@ -855,16 +865,19 @@ export class GameUI {
     `;
   }
 
+  /** A Sunka toll gate, or Honna's coracle over the Tungabhadra: pay, or chance the night. */
   private renderGate(state: SimState, pe: PortalEvent): string {
-    const toll = tollDue(state);
+    const ferry = pe.portal.ferry === true;
+    const toll = ferry ? ferryFare(state) : tollDue(state);
     const risk = Math.round(nightRisk(state) * 100);
+    const season = SEASON_INFO[seasonOf(state.day)];
     return modal(`
-      <div class="ht-modal-head"><div class="ht-modal-title">🚧 ${esc(pe.portal.gate ?? 'Sunka')} gate</div><span>${ICON.coin} <b>${state.cash}</b></span></div>
-      <div>Pay the guards, or sneak past by night for nothing.</div>
+      <div class="ht-modal-head"><div class="ht-modal-title">${ferry ? `🛶 Coracle ferry ${season.icon}` : `🚧 ${esc(pe.portal.gate ?? 'Sunka')} gate`}</div><span>${ICON.coin} <b>${state.cash}</b></span></div>
+      <div>${ferry ? 'Pay Honna, or row the Smuggler Cove by moonlight for nothing.' : 'Pay the guards, or sneak past by night for nothing.'}</div>
       <div class="ht-sub">Caught: cargo gone, a fine, ★−20. Cannot pay it? Banished.</div>
       <div class="ht-row ht-end">
         <button class="ht-btn" data-act="gate-cancel">Back</button>
-        <button class="ht-btn ht-btn-danger" data-act="gate-night">🌙 Sneak · ${risk}% caught</button>
+        <button class="ht-btn ht-btn-danger" data-act="gate-night">🌙 ${ferry ? 'Smuggler Cove' : 'Sneak'} · ${risk}% caught</button>
         <button class="ht-btn ht-btn-primary" data-act="gate-pay" ${state.cash < toll ? 'disabled' : ''}>Pay · ${gains({ coin: -toll })}</button>
       </div>
     `, false, 480);
@@ -873,10 +886,10 @@ export class GameUI {
   private renderMap(state: SimState): string {
     const target = guideGoal(state)?.at;
     const badges = districtMarketBadges(state);
-    const buttons = RING.map((d) => {
-      const hops = ringDistance(state.at, d);
+    const buttons = DISTRICT_IDS.map((d) => {
+      const hops = distance(state.at, d);
       const locked = districtBlock(state, d);
-      const gated = hops === 1 && isGated(state.at, d);
+      const via = hops === 1 ? crossing(state.at, d) : null;
       const b = locked ? null : badges.get(d);
       const pills = b && (b.cheap || b.dear || b.carry)
         ? `<div class="ht-row ht-tight">${b.cheap ? `<span class="ht-tag ht-tag-sm ht-tag-buy" title="Cheap to buy here">▼ ${b.cheap}</span>` : ''}${b.carry ? `<span class="ht-tag ht-tag-sm ht-tag-sell" title="Sell your cargo high here">▲ ${b.carry}</span>` : ''}${b.dear ? `<span class="ht-tag ht-tag-sm ht-tag-dear" title="Sells high here">▲ ${b.dear}</span>` : ''}</div>`
@@ -884,7 +897,7 @@ export class GameUI {
       const btn =
         d === state.at ? '<span class="ht-badge ht-badge-good">Here</span>'
         : locked ? `<span class="ht-sub">${lockText(locked)}</span>`
-        : hops === 1 ? `<button class="ht-btn ${gated ? 'ht-btn-danger' : 'ht-btn-primary'} ${d === target ? 'ht-glow' : ''}" data-act="fast-travel" data-to="${d}" ${state.watches < 1 ? 'disabled' : ''}>${gated ? '🚧 Toll' : 'Go'} · ${ICON.watch}1</button>`
+        : hops === 1 ? `<button class="ht-btn ${via ? 'ht-btn-danger' : 'ht-btn-primary'} ${d === target ? 'ht-glow' : ''}" data-act="fast-travel" data-to="${d}" ${state.watches < 1 ? 'disabled' : ''}>${via === 'toll' ? '🚧 Toll' : via === 'ferry' ? '🛶 Ferry' : 'Go'} · ${ICON.watch}1</button>`
         : `<span class="ht-sub">${hops} stops away</span>`;
       return `<div class="ht-panel ht-map-node ${d === state.at ? 'current' : ''}"><b>${d === target ? '➤ ' : ''}${esc(DISTRICT_NAME[d])}${state.stands[d] ? ' 🧺' : ''}${HOMES[state.home].at === d ? ' 🏠' : ''}</b>${pills}<div>${btn}</div></div>`;
     }).join('');
@@ -899,13 +912,21 @@ export class GameUI {
   private renderLedger(state: SimState, night?: NightSummary): string {
     const spoiled = Object.entries(night?.spoiled ?? {}).filter(([, n]) => n).map(([g, n]) => `−${n} ${GOOD_INFO[g as GoodId].icon}`);
     const doors = (['council', 'voyage', 'survivor'] as const).filter((p) => p !== 'council' || state.day <= C.courtDay).filter((p) => p !== 'voyage' || state.day <= C.voyageTo);
+    const standLines = !night ? ''
+      : night.stands.length > 6
+        ? (() => {
+            const sum = night.stands.reduce((a, p) => a + p.net, 0);
+            return `<div>🧺 ${night.stands.length} stands <b class="${sum < 0 ? 'ht-bad' : 'ht-ok'}">🪙${signed(sum)}</b></div>`;
+          })()
+        : night.stands.map((p) => `<div>🧺 ${SHORT_DISTRICT[p.at]} <b class="${p.net < 0 ? 'ht-bad' : 'ht-ok'}">🪙${signed(p.net)}</b>${p.dues ? ` <span class="ht-sub">${p.take} − ${p.dues}</span>` : ''}</div>`).join('');
     return modal(`
       ${head(`Day ${state.day}/${C.days}`, `${TIER_INFO[cityTier(state)].mark} · ${esc(TIER_INFO[cityTier(state)].name)}`)}
+      <div class="ht-sub">${SEASON_INFO[seasonOf(state.day)].icon} <b>${SEASON_INFO[seasonOf(state.day)].name}.</b> ${esc(SEASON_INFO[seasonOf(state.day)].note)}</div>
       ${
         night
           ? `<div class="ht-box"><b>🌙 Last night</b>
               ${night.payroll.map((p) => `<div>${esc(WORKER[p.worker].name)} <b class="${p.net < 0 ? 'ht-bad' : 'ht-ok'}">🪙${signed(p.net)}</b></div>`).join('')}
-              ${night.stands.map((p) => `<div>🧺 ${SHORT_DISTRICT[p.at]} <b class="${p.net < 0 ? 'ht-bad' : 'ht-ok'}">🪙${signed(p.net)}</b>${p.dues ? ` <span class="ht-sub">${p.take} − ${p.dues}</span>` : ''}</div>`).join('')}
+              ${standLines}
               <div>Rent and upkeep <b>🪙−${night.costs}</b></div>
               ${night.walkout ? `<b class="ht-bad">Unpaid helpers left! ${gains({ maryada: -10 })}</b>` : ''}
               ${spoiled.length ? `<b class="ht-bad">Wilted: ${spoiled.join(' ')}</b>` : ''}
@@ -914,7 +935,7 @@ export class GameUI {
           : ''
       }
       ${state.rumour ? `<div class="ht-box"><b>👂 Tomorrow, 3 in 4: ${rumourIcon(state.rumour.event)}</b><div>${esc(EVENT_TEXT[state.rumour.event]!.rumour)}</div></div>` : ''}
-      ${featureUnlocked(state, 'map') ? `<div>${ICON.maryada} <b>${state.maryada}</b> Maryada: your good name. Fair trade and gifts raise it.</div>` : ''}
+      ${featureUnlocked(state, 'map') ? `<div>${ICON.maryada} <b>${state.maryada}</b> Maryada: fair trade and gifts raise it.</div>` : ''}
       ${featureUnlocked(state, 'credit') ? `<div class="ht-box"><b>Three doors</b>${doors.map((p) => `<div>${this.door(state, p)}</div>`).join('')}</div>` : ''}
       ${this.trail(state)}
       ${featureUnlocked(state, 'hire') ? this.reflections(state) : ''}
@@ -964,6 +985,7 @@ export class GameUI {
       <div class="ht-modal-title">${esc(info.title)}</div>
       <div class="ht-beat">${esc(id === 'chandragiri' && ready ? info.rich! : info.story)}</div>
       <div class="ht-beat">${esc(PATH_INFO[pathOf(state)].epilogue)}</div>
+      <div class="ht-legacy"><b>${esc(legacyLine(state))}</b></div>
       ${this.trail(state)}
       <div class="ht-row">
         <span class="ht-badge">Level ${state.level}</span>

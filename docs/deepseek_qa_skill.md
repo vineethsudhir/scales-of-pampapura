@@ -49,10 +49,12 @@ npm run balance
    - **Stand Pricing (`{ t: "pricing", at, mode }`):** `volume` (steady cash), `fair` (`+1 Maryada`/night; locked when won on a fair pledge), `luxury` (high upside in Tier III / Mahanavami, volatile in Tier IV).
    - **Hiring NPC Workers (Employer Risk):** `{ t: "hire", worker }` (`porter`, `weaver_hand`, `caravan_agent`) adds fixed daily wages (`14p` / `30p` / `58p`) against variable revenue; over-hiring without reserve (`cash < dailyCost + payrollCost`) causes walkout (`-10 Maryada`).
    - **Sprawling World, Player Housing & 6 Walkable Interiors (`HOMES`, `DOORS` in `src/sim/data.ts` & `src/world/layout.ts`, `src/world/interiors.ts`):**
-     - Save `version: 6` (`hampi.save.v6`). World expanded `188 × 176` (`~1.34×`), walk speed `9.7` (`×1.04`/`×1.08` with carts).
+     - Save `version: 7` (`hampi.save.v7`). World expanded across 8 districts (6 core ring + `kamalapura` south via Kamalapura Gatehouse at Level 7 + `anegundi` north across the Tungabhadra via Coracle Ferry at Level 11), walk speed `9.7` (`×1.04`/`×1.08` with carts, `×0.55` wading in shallow Kamalapura Tank & Hiriya Canal water with bridge dryness).
+     - **4-Season 112-Day Campaign (`C.days = 112`, `C.season = 28`):** Summer (1–28), Monsoon (29–56, 2× ferry fare, lush betel, tight pepper/cloth), Festival / Mahanavami (57–84, Royal Centre 1.2× demand, feast stand footfall), Harvest (85–112, calm 0.75× ferry, cheaper betel/cloth). Court sits Day 84 (`seatWorth: 58000`, `★50`); Lorenzo's Ship Days 85–98 (`voyageWorth: 7500`, `★30`).
      - 4 Homes (`loft` Hampi 5p/night, `canal` Krishna L4 60p deposit / 9p / 20 chest, `townhouse` Soolai L7 160p / 15p / 45 chest / +1★, `haveli` Pan Supari L11 320p / 24p / 90 chest / +2★): `{ t: "rentHome", id }`, `{ t: "stash" | "unstash", good, qty }`, `{ t: "tea" }` (6p once/day at Tavern).
      - Chest goods never wilt, are never taxed/seized on night road, warhorses cannot be stashed, gems take 10 chest space, downsizing overflows to cart or refuses `home_full` without losing goods.
      - 6 walkable interior types (`guild`, `home` ×4 tiers, `tavern`, `warehouse`, `foreign_house`, `palace_hall`) — exiting south or `B`/`Esc` always places the trader cleanly on `doorstep(place)`.
+     - Audio & wading: louder toll-gate cue + barrier-lift drum/horn call (`barricades.ts` `onLift`) + water splash/slosh (`audio.ts`).
 4. **Monument deeds (`DEEDS`):** once a day each, only in their own district, no RNG.
 5. **Sunka Toll Gates & Vitthala International Exchange:**
    - `porcelain` and `horse` can ONLY be bought in `vitthala_bazaar` (`vitthala_only` elsewhere).

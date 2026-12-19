@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { buildModel } from '../models/index.ts';
 import { Kit } from '../models/kit.ts';
-import { RING } from '../sim/data.ts';
 import { portalBlock } from '../sim/engine.ts';
 import type { SimState } from '../sim/engine.ts';
-import { DISTRICTS, PORTALS } from './layout.ts';
+import { DISTRICTS, portalEnds, PORTALS } from './layout.ts';
 
 /** Open bars wait until the trader is this close, so the guard lifting one is always on screen. */
 const SALUTE_RANGE = 15;
@@ -29,6 +28,8 @@ function padlock(): THREE.Group {
 export interface BarricadeRig {
   group: THREE.Group;
   update(dt: number, elapsed: number, state: SimState, px: number, pz: number): void;
+  /** Called once as a guard starts to lift a bar, with the portal index */
+  onLift: (portal: number) => void;
 }
 
 /** One guarded bar per portal, built in portal space: +z faces the side the trader arrives from. */
@@ -36,7 +37,7 @@ export function buildBarricades(): BarricadeRig {
   const group = new THREE.Group();
   group.name = 'barricades';
   const posts = PORTALS.map((p, i) => {
-    const home = DISTRICTS.find((d) => d.id === RING[i < 4 ? i : (i + 1) % RING.length])!.spawn;
+    const home = DISTRICTS.find((d) => d.id === portalEnds(p)[p.face ?? 0])!.spawn;
     const g = new THREE.Group();
     g.position.set(p.x, 0, p.z);
     g.rotation.y = p.axis === 'x' ? (home[0] > p.x ? Math.PI / 2 : -Math.PI / 2) : home[1] > p.z ? 0 : Math.PI;
@@ -52,14 +53,18 @@ export function buildBarricades(): BarricadeRig {
     return { p, i, boom, guard, lock, mid: x0 + len / 2, side: p.gate ? 4.8 : p.half - 0.6, yaw: g.rotation.y, z, open: 0 };
   });
 
-  return {
+  const rig: BarricadeRig = {
     group,
+    onLift: () => {},
     update(dt, elapsed, state, px, pz) {
       for (const b of posts) {
-        const shut = portalBlock(state, b.i) !== null;
+        const shut = portalBlock(state, b.p.edge) !== null;
         const near = Math.hypot(px - b.p.x, pz - b.p.z) < SALUTE_RANGE;
         if (shut) b.open = 0;
-        else if (near || b.open > 0) b.open = Math.min(1, b.open + dt / 1.1);
+        else if (near || b.open > 0) {
+          if (b.open === 0) rig.onLift(b.i);
+          b.open = Math.min(1, Math.max(1e-4, b.open + dt / 1.1)); // never 0 again, so the call plays once
+        }
         const k = b.open * b.open * (3 - 2 * b.open);
         b.boom.rotation.z = k * LIFT;
         b.guard.position.set(b.mid + (b.side - b.mid) * k, 0, b.z + 0.9);
@@ -69,4 +74,5 @@ export function buildBarricades(): BarricadeRig {
       }
     },
   };
+  return rig;
 }

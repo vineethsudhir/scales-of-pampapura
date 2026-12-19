@@ -1,6 +1,6 @@
 // Balance harness: plays thousands of full runs per skill profile. Run with: npm run balance
 import * as E from '../src/sim/engine.ts';
-import { GOODS, GOOD, HOME_LADDER, HOMES, MULT, RING, CARTS, C, CHOICES, DEEDS, OPENS_AT, STANDS } from '../src/sim/data.ts';
+import { GOODS, GOOD, HOME_LADDER, HOMES, MULT, DISTRICT_IDS, CARTS, C, CHOICES, DEEDS, OPENS_AT, STANDS } from '../src/sim/data.ts';
 import type { DeedId, GoodId, DistrictId, Path, Pricing } from '../src/sim/data.ts';
 import { guideGoal } from '../src/world/guide.ts';
 interface Prof {
@@ -28,7 +28,7 @@ const P: Record<string, Prof> = {
   gambler: { ...B, skill: 0.1, info: 0.5, loan: 1, cart: false, size: 1, night: 0.8, desp: 0.8, path: 'shadow' },
 };
 const { route } = E;
-const OPENINGS = [OPENS_AT.krishna_bazaar, OPENS_AT.pan_supari, OPENS_AT.vitthala_bazaar];
+const OPENINGS = [OPENS_AT.krishna_bazaar, OPENS_AT.pan_supari, OPENS_AT.kamalapura, OPENS_AT.vitthala_bazaar, OPENS_AT.anegundi];
 /** Takes the side it leans to, if it can pay. */
 const choose = (s: E.SimState, roll: number, path?: Path) => {
   const ids = E.openChoices(s).filter((id) => s.cash + CHOICES[id].coin >= 0);
@@ -62,23 +62,23 @@ function useChest(s: E.SimState, p: Prof, D: (c: E.Command) => void, store: bool
 }
 /** Fair while a name is still wanted, luxury for golden and feast crowds, volume for the rest. */
 function priceStands(s: E.SimState, p: Prof, D: (c: E.Command) => void) {
-  const crowd = E.cityTier(s) === 3 || (s.day >= C.feastFrom && s.day <= C.feastTo);
+  const crowd = E.cityTier(s) === 3 || E.seasonOf(s.day) === 'festival';
   const mode: Pricing = p.rep && s.maryada < C.seatMaryada ? 'fair' : crowd && p.skill > 0.6 ? 'luxury' : 'volume';
-  for (const at of RING) { const own = s.stands[at]; if (own && !own.pledge && own.mode !== mode) D({ t: 'pricing', at, mode }); }
+  for (const at of DISTRICT_IDS) { const own = s.stands[at]; if (own && !own.pledge && own.mode !== mode) D({ t: 'pricing', at, mode }); }
 }
 let ins: Record<string, number> = {};
 function run(seed: number, p: Prof) {
   const s = E.createGame(seed);
   const r = { rng: seed * 7 + 13 } as E.SimState;
   const R = () => E.roll(r);
-  let w20 = 0,
+  let wCourt = 0,
     desp = 0,
     deeds = 0,
     stands = 0,
     earned = 0,
     home = 0,
     spoiled = 0;
-  const opened = [0, 0, 0];
+  const opened = OPENINGS.map(() => 0);
   const D = (c: E.Command) => {
     const ev = E.dispatch(s, c);
     for (const e of ev) {
@@ -106,7 +106,7 @@ function run(seed: number, p: Prof) {
     if (s.level === 1) D({ t: 'work' });
     if (s.level === 2) D({ t: 'buy', good: 'pepper', qty: 3 });
     if (p.skill >= 0.6 && !s.workers.includes('porter') && s.cash >= 60) D({ t: 'hire', worker: 'porter' });
-    const base = (g: GoodId, d: DistrictId) => GOOD[g].base * MULT[g][RING.indexOf(d)]!;
+    const base = (g: GoodId, d: DistrictId) => GOOD[g].base * MULT[g][DISTRICT_IDS.indexOf(d)]!;
     const est = (g: GoodId, d: DistrictId) =>
       p.info < 0.2
         ? base(g, d) * Math.exp(E.midPrice(s, g, d) / base(g, d) - 1 + (R() - 0.5) * 2 * p.info)
@@ -132,16 +132,17 @@ function run(seed: number, p: Prof) {
       D({ t: 'deliverContract' });
       for (const g of GOODS)
         if (s.inv[g] && s.contract?.good !== g) {
-          const be = Math.max(...RING.filter((d) => E.ringDistance(s.at, d) <= 2 && d !== s.at).map((d) => est(g, d) * 0.9));
+          const be = Math.max(...DISTRICT_IDS.filter((d) => E.distance(s.at, d) <= 2 && d !== s.at && !E.districtBlock(s, d)).map((d) => est(g, d) * 0.9));
           while (s.inv[g] > 0 && (E.sellPrice(s, g) >= be * 0.97 || (R() > p.skill && R() < 0.5))) D({ t: 'sell', good: g, qty: 1 });
         }
       if (s.loan && s.cash > s.loan.owed * 1.6) D({ t: 'repay' });
       const nx = CARTS[s.cart + 1];
       if (p.cart && nx && s.cash > nx.price * 2) D({ t: 'upgradeCart' });
       if (p.rep && s.maryada < C.seatMaryada && E.featureUnlocked(s, 'credit') && s.cash > E.endowCost(s) * 8) D({ t: 'endow' });
-      if (p.loan && !s.loan && s.day < 18 && R() < p.loan * (p.rep ? 0.5 : 1)) D({ t: 'borrow', amount: E.creditLimit(s) * (p.rep ? 0.6 : 1) });
+      // leverage is for a thin purse: past a twentieth of a seat, interest only eats the margin
+      if (p.loan && !s.loan && s.day < C.courtDay - 2 && E.netWorth(s) < C.seatWorth / 20 && R() < p.loan * (p.rep ? 0.5 : 1)) D({ t: 'borrow', amount: E.creditLimit(s) * (p.rep ? 0.6 : 1) });
       if (E.seatOpen(s)) {
-        w20 = E.netWorth(s);
+        wCourt = E.netWorth(s);
         if (p.rep) {
           D({ t: 'acceptSeat' });
           break;
@@ -168,7 +169,7 @@ function run(seed: number, p: Prof) {
         continue;
       }
       let plans: { g: GoodId | null; d: DistrictId; v: number; n: number }[] = [];
-      for (const d of RING)
+      for (const d of DISTRICT_IDS)
         if (d !== s.at && route(s, d)) {
           const k = route(s, d)!.hops;
           for (const g of E.visibleGoods(s)) {
@@ -214,13 +215,13 @@ function run(seed: number, p: Prof) {
     }
     if (s.ending) break;
     if (s.loan && s.day >= s.loan.dueDay - 1) D({ t: 'repay' });
-    if (s.day === 20) w20 = E.netWorth(s);
+    if (s.day === C.courtDay) wCourt = E.netWorth(s);
     priceStands(s, p, D);
     useChest(s, p, D, true);
     D({ t: 'endDay' });
   }
   for (const i of s.insights) ins[i] = (ins[i] ?? 0) + 1;
-  return { e: s.ending!, w20, m: s.maryada, desp, ins: s.insights.length, opened, deeds, stands, earned, home, spoiled };
+  return { e: s.ending!, wCourt, m: s.maryada, desp, ins: s.insights.length, opened, deeds, stands, earned, home, spoiled };
 }
 /**
  * The beginner who reads nothing: presses the one glowing thing. Green tag: buy. Gold tag: sell. Otherwise follow
@@ -230,7 +231,7 @@ function follow(seed: number, pick?: Path) {
   const s = E.createGame(seed);
   const r = { rng: seed * 7 + 13 } as E.SimState;
   const reached: number[] = [];
-  let w20 = 0;
+  let wCourt = 0;
   const D = (c: E.Command) => {
     const ev = E.dispatch(s, c);
     for (let l = 2; l <= s.level; l++) reached[l] ??= s.day;
@@ -242,7 +243,7 @@ function follow(seed: number, pick?: Path) {
     if (s.destitute) { D({ t: 'porter' }); D({ t: 'endDay' }); continue; }
     if (E.seatOpen(s)) { D({ t: 'acceptSeat' }); break; }
     if (E.voyageOpen(s) && pick !== 'survivor') { D({ t: 'acceptVoyage' }); break; }
-    if (s.day === C.courtDay) w20 = E.netWorth(s);
+    if (s.day === C.courtDay) wCourt = E.netWorth(s);
     const goal = guideGoal(s);
     if (!s.watches || !goal) { D({ t: 'endDay' }); continue; }
     if (s.level === 1) { D({ t: 'work' }); continue; }
@@ -262,9 +263,10 @@ function follow(seed: number, pick?: Path) {
       else D({ t: 'work' });
     }
   }
-  return { e: s.ending!, w20, reached, m: s.maryada };
+  return { e: s.ending!, wCourt, reached, m: s.maryada };
 }
-const N = Number(process.env.N ?? 2000),
+/** Runs per profile. 600 keeps a 112-day calendar near two minutes; N=2000 for a release check. */
+const N = Number(process.env.N ?? 600),
   q = (a: number[], p: number) => a.sort((x, y) => x - y)[Math.floor(a.length * p)] ?? 0;
 const show = (k: string, p: Prof) => {
   ins = {};
@@ -280,11 +282,11 @@ const show = (k: string, p: Prof) => {
     c('vesuvius'),
     'cou',
     c('council'),
-    '| w20',
+    '| wCourt',
     [0.25, 0.5, 0.75]
       .map((x) =>
         q(
-          rs.map((r) => r.w20),
+          rs.map((r) => r.wCourt),
           x,
         ),
       )
@@ -322,8 +324,8 @@ for (const pick of ['council', 'voyage', 'shadow', 'survivor', undefined] as con
   const rs = Array.from({ length: N }, (_, i) => follow(i + 1, pick));
   const c = (e: string) => ((rs.filter((r) => r.e === e).length / N) * 100).toFixed(0).padStart(4);
   console.log(`arrow/${pick ?? 'any'}`.padEnd(15), 'ban', c('banished'), 'chan', c('chandragiri'), 'ves', c('vesuvius'), 'cou', c('council'),
-    '| w20', [0.25, 0.5, 0.75].map((x) => q(rs.map((r) => r.w20), x)).join('/'), 'mary', q(rs.map((r) => r.m), 0.5),
-    'level on day', [2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18].map((l) => `L${l}:${q(rs.map((r) => r.reached[l] ?? 99), 0.5)}`).join(' '));
+    '| wCourt', [0.25, 0.5, 0.75].map((x) => q(rs.map((r) => r.wCourt), x)).join('/'), 'mary', q(rs.map((r) => r.m), 0.5),
+    'level on day', [2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18].map((l) => `L${l}:${q(rs.map((r) => r.reached[l] ?? 999), 0.5)}`).join(' '));
 }
 for (const [n, o] of Object.entries({
   noloan: { loan: 0 },
@@ -336,7 +338,7 @@ for (const [n, o] of Object.entries({
 let bad = 0,
   tot = 0;
 for (let seed = 1; seed < 400; seed++)
-  for (const d of RING)
+  for (const d of DISTRICT_IDS)
     for (const g of GOODS)
       for (const n of [1, 5, 40]) {
         const s = E.createGame(seed);
@@ -353,7 +355,7 @@ for (let seed = 1; seed < 400; seed++)
 console.log('roundtrips', tot, 'profitable', bad);
 const a = E.createGame(9),
   b = E.createGame(9);
-for (let i = 0; i < 27; i++) {
+for (let i = 0; i < C.days - 1; i++) {
   E.dispatch(a, { t: 'endDay' });
   E.dispatch(b, { t: 'endDay' });
 }

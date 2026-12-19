@@ -1,8 +1,7 @@
 import { CATALOG } from '../models/catalog.ts';
 import type { ModelMeta } from '../models/types.ts';
-import { RING } from '../sim/data.ts';
 import type { DistrictId } from '../sim/data.ts';
-import { BARRIERS, BARRIER_T, closedRect, DISTRICTS, DOORS, PLACES, PORTALS, RIVER_Z, WORLD } from '../world/layout.ts';
+import { BARRIERS, BARRIER_T, closedRect, DISTRICTS, DOORS, landing, PLACES, portalEnds, PORTALS, RIVER_N, RIVER_Z, wadeAt, WORLD } from '../world/layout.ts';
 import type { Place, Portal } from '../world/layout.ts';
 
 interface Rect { x0: number; x1: number; z0: number; z1: number }
@@ -37,13 +36,16 @@ const PLAYER_R = 0.42;
 const WALK_SPEED = 9.7;
 /** A better cart rolls a little easier. By CARTS index. */
 const CART_PACE = [1, 1.04, 1.08];
+/** Wading through the tank or the canal: slower, never blocked. */
+export const WADE_PACE = 0.55;
 
 const CLOSED = PORTALS.map(closedRect);
 const inside = (s: Rect, x: number, z: number) =>
   x > s.x0 - PLAYER_R && x < s.x1 + PLAYER_R && z > s.z0 - PLAYER_R && z < s.z1 + PLAYER_R;
 
 export function blockedAt(x: number, z: number): boolean {
-  if (x < WORLD.minX + 1 || x > WORLD.maxX - 1 || z < RIVER_Z + 0.8 || z > WORLD.maxZ - 1) return true;
+  if (x < WORLD.minX + 1 || x > WORLD.maxX - 1 || z < WORLD.minZ + 1 || z > WORLD.maxZ - 1) return true;
+  if (z < RIVER_Z + 0.8 && z > RIVER_N - 0.8) return true; // the Tungabhadra
   return SOLIDS.some((s) => inside(s, x, z));
 }
 
@@ -75,6 +77,8 @@ export class PlayerController {
   vz = 0;
   /** CARTS index, for the pace */
   cart = 0;
+  /** Standing in shallow water (see wadeAt) */
+  wading = false;
   private portalCooldown = 0;
   private barCooldown = 0;
   /** Set by main from portalBlock(). A closed portal is solid ground, and pushing on it reports the portal. */
@@ -93,6 +97,7 @@ export class PlayerController {
     this.z = d.spawn[1];
     this.vx = 0;
     this.vz = 0;
+    this.wading = false;
     this.portalCooldown = 0.45;
   }
 
@@ -102,7 +107,7 @@ export class PlayerController {
 
     const prevX = this.x;
     const prevZ = this.z;
-    const pace = WALK_SPEED * CART_PACE[this.cart]! * dt;
+    const pace = WALK_SPEED * CART_PACE[this.cart]! * (wadeAt(this.x, this.z) ? WADE_PACE : 1) * dt;
     const dx = mx * pace;
     const dz = mz * pace;
 
@@ -114,6 +119,7 @@ export class PlayerController {
     };
     if (dx !== 0 && free(this.x + dx, this.z)) this.x += dx;
     if (dz !== 0 && free(this.x, this.z + dz)) this.z += dz;
+    this.wading = wadeAt(this.x, this.z);
 
     this.vx = dt > 0 ? (this.x - prevX) / dt : 0;
     this.vz = dt > 0 ? (this.z - prevZ) / dt : 0;
@@ -129,18 +135,16 @@ export class PlayerController {
     if (bar >= 0) {
       if (this.barCooldown > 0) return null;
       this.barCooldown = 2.8; // one refusal toast per push, not one per frame
-      const a = RING[bar]!;
-      return { portalIndex: bar, portal: PORTALS[bar]!, targetDistrict: a === currentDistrict ? RING[(bar + 1) % RING.length]! : a };
+      const [a, b] = portalEnds(PORTALS[bar]!);
+      return { portalIndex: bar, portal: PORTALS[bar]!, targetDistrict: a === currentDistrict ? b : a };
     }
     if (this.portalCooldown > 0) return null;
 
-    // Check portal crossings
-    const curIdx = RING.indexOf(currentDistrict);
+    // Check portal crossings; a closed one is only ever met at its bar
     for (let i = 0; i < PORTALS.length; i++) {
       const p = PORTALS[i]!;
-      const a = RING[i]!;
-      const b = RING[(i + 1) % RING.length]!;
-      if (a !== currentDistrict && b !== currentDistrict) continue;
+      const [a, b] = portalEnds(p);
+      if ((a !== currentDistrict && b !== currentDistrict) || this.portalClosed(i)) continue;
 
       const targetDistrict = a === currentDistrict ? b : a;
       const inBand =
@@ -155,12 +159,12 @@ export class PlayerController {
       const targetSpawn = DISTRICTS.find((d) => d.id === targetDistrict)!.spawn;
       const targetSign = Math.sign((p.axis === 'x' ? targetSpawn[0] - p.x : targetSpawn[1] - p.z) || 1);
 
-      const triggerOffset = p.gate ? -1.4 : 0.45;
+      const triggerOffset = p.gate || p.ferry ? -1.4 : 0.45;
       const crossed =
         distAfter * targetSign >= triggerOffset &&
         (distBefore * targetSign < triggerOffset || Math.hypot(mx, mz) > 0.1);
 
-      if (crossed && curIdx !== -1) {
+      if (crossed) {
         this.portalCooldown = 0.55;
         return { portalIndex: i, portal: p, targetDistrict };
       }
@@ -172,17 +176,18 @@ export class PlayerController {
   pushBackFromPortal(portal: Portal, stayDistrict: DistrictId) {
     const staySpawn = DISTRICTS.find((d) => d.id === stayDistrict)!.spawn;
     const staySign = Math.sign((portal.axis === 'x' ? staySpawn[0] - portal.x : staySpawn[1] - portal.z) || 1);
-    const back = staySign * (portal.gate ? 5.8 : 2.4); // gates: clear the 10-deep S-bend walls
+    const back = staySign * (portal.gate || portal.ferry ? 5.8 : 2.4); // gates: clear the 10-deep S-bend walls
     if (portal.axis === 'x') this.x = portal.x + back;
     else this.z = portal.z + back;
     this.portalCooldown = 0.45;
   }
 
+  /** Through a road, a gate, or over the river to the other jetty. */
   stepThroughPortal(portal: Portal, targetDistrict: DistrictId) {
-    const targetSpawn = DISTRICTS.find((d) => d.id === targetDistrict)!.spawn;
-    const targetSign = Math.sign((portal.axis === 'x' ? targetSpawn[0] - portal.x : targetSpawn[1] - portal.z) || 1);
-    if (portal.axis === 'x') this.x = portal.x + targetSign * (portal.gate ? 5.6 : 1.6);
-    else this.z = portal.z + targetSign * (portal.gate ? 5.6 : 1.6);
+    const [x, z] = landing(portal, targetDistrict);
+    if (portal.ferry || portal.axis === 'x') this.x = x;
+    if (portal.ferry || portal.axis === 'z') this.z = z;
+    this.wading = wadeAt(this.x, this.z);
     this.portalCooldown = 0.55;
   }
 
@@ -214,19 +219,18 @@ export class PlayerController {
       }
     }
 
-    // Also allow interacting with a nearby toll gate, or with the guard at any closed road
+    // Also allow interacting with a nearby toll gate or jetty, or with the guard at any closed road
     for (let i = 0; i < PORTALS.length; i++) {
       const p = PORTALS[i]!;
       const closed = this.portalClosed(i);
-      if (!p.gate && !closed) continue;
-      const a = RING[i]!;
-      const b = RING[(i + 1) % RING.length]!;
+      if (!p.gate && !p.ferry && !closed) continue;
+      const [a, b] = portalEnds(p);
       if (a !== currentDistrict && b !== currentDistrict) continue;
       const dist = Math.hypot(this.x - p.x, this.z - p.z);
       if (dist <= (p.gate && closed ? 8 : 6.2) && (!best || dist < best.dist)) {
         best = {
           kind: 'gate',
-          label: p.gate ? `${p.gate.charAt(0).toUpperCase() + p.gate.slice(1)} Toll Gate` : 'City Road',
+          label: p.gate ? `${p.gate.charAt(0).toUpperCase() + p.gate.slice(1)} Toll Gate` : p.ferry ? 'Coracle Ferry' : 'City Road',
           portalIndex: i,
           portal: p,
           targetDistrict: a === currentDistrict ? b : a,

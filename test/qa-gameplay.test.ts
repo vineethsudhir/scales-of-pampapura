@@ -1,29 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { C, DEEDS, FEATURE, GOODS, RING, WORKERS_LIST, WORKER } from '../src/sim/data.ts';
+import { C, DEEDS, DISTRICT_IDS, FEATURE, GOODS, RING, WORKERS_LIST, WORKER } from '../src/sim/data.ts';
 import type { DeedDef, DeedId, DistrictId, Feature } from '../src/sim/data.ts';
 import {
   createGame,
   dailyCost,
   dispatch,
+  distance,
   districtBlock,
   featureUnlocked,
   isGated,
   netWorth,
   portalBlock,
-  ringDistance,
   tollDue,
   visibleGoods,
   workWage,
 } from '../src/sim/engine.ts';
 import type { SimEvent, SimState } from '../src/sim/engine.ts';
-import { PlayerController } from '../src/engine/player.ts';
+import { blockedAt, PlayerController, WADE_PACE } from '../src/engine/player.ts';
 import { LOCK_LEVEL, lockText, REFUSAL_TEXT } from '../src/ui/text.ts';
 import { GameUI } from '../src/ui/ui.ts';
 import type { UiCallbacks } from '../src/ui/ui.ts';
 import { WONDERS } from '../src/ui/wonders.ts';
-import { DISTRICTS, groundY, PLACES, PORTALS } from '../src/world/layout.ts';
+import { DISTRICTS, DOORS, doorstep, groundY, inTank, KAMALAPURA_TANK, onCanal, onRoad, PLACES, portalEnds, PORTALS, RIVER_Z, wadeAt } from '../src/world/layout.ts';
 
 const rich = (seed: number, p: Partial<SimState> = {}): SimState =>
   Object.assign(createGame(seed), { level: 10, cash: 1e5, maryada: 100, cart: 2, loan: null }, p);
@@ -409,17 +409,17 @@ test('QA Sunka tolls: travelling through either Vitthala entrance charges tollDu
 // 6. Closed districts (Issue #1, part 2): one rule, visible and solid in the world
 // ---------------------------------------------------------------------------
 
-const LEVELS_TRIED = [1, 2, 3, 4, 5, 9, 10, 20] as const;
+const LEVELS_TRIED = [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 20] as const;
 const OPEN_AT: Record<DistrictId, number> = {
-  hampi_bazaar: 1, krishna_bazaar: 3, pan_supari: 5, moorish_quarter: 5, vitthala_bazaar: 10, soolai_bazaar: 5,
+  hampi_bazaar: 1, krishna_bazaar: 3, pan_supari: 5, moorish_quarter: 5, vitthala_bazaar: 10, soolai_bazaar: 5, kamalapura: 7, anegundi: 11,
 };
-const LOCKS: Record<number, string> = { 3: 'krishna_locked', 5: 'city_locked', 10: 'vitthala_locked' };
+const LOCKS: Record<number, string> = { 3: 'krishna_locked', 5: 'city_locked', 7: 'kamalapura_locked', 10: 'vitthala_locked', 11: 'anegundi_locked' };
 
 test('QA gating: districtBlock is the access table, and travel refuses with exactly its reason at no cost', () => {
-  for (const level of LEVELS_TRIED) for (const d of RING) {
+  for (const level of LEVELS_TRIED) for (const d of DISTRICT_IDS) {
     const want = level >= OPEN_AT[d] ? null : LOCKS[OPEN_AT[d]];
     assert.equal(districtBlock({ level }, d), want, `level ${level} ${d}`);
-    for (const at of RING.filter((x) => ringDistance(x, d) === 1 && level >= OPEN_AT[x])) {
+    for (const at of DISTRICT_IDS.filter((x) => distance(x, d) === 1 && level >= OPEN_AT[x])) {
       const s = rich(1, { level, at });
       const before = JSON.stringify(s);
       const ev = dispatch(s, { t: 'travel', to: d });
@@ -431,12 +431,14 @@ test('QA gating: districtBlock is the access table, and travel refuses with exac
   }
 });
 
-test('QA gating: portals open the Krishna road first, then the city roads, then the two toll gates', () => {
-  const closed = (level: number) => PORTALS.flatMap((_, i) => (portalBlock({ level }, i) ? [i] : []));
-  assert.deepEqual(closed(2), [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(closed(4), [1, 2, 3, 4, 5]);
-  assert.deepEqual(closed(9), PORTALS.flatMap((p, i) => (p.gate ? [i] : [])));
-  assert.deepEqual(closed(10), []);
+test('QA gating: portals open the Krishna road, the city roads, the Kamalapura arch, the toll gates, then the ferry', () => {
+  const closed = (level: number) => PORTALS.flatMap((p, i) => (portalBlock({ level }, p.edge) ? [i] : []));
+  assert.deepEqual(closed(2), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(closed(4), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(closed(6), [3, 4, 6, 7, 8]);
+  assert.deepEqual(closed(9), [...PORTALS.flatMap((p, i) => (p.gate ? [i] : [])), 7, 8]);
+  assert.deepEqual(closed(10), [7, 8]);
+  assert.deepEqual(closed(11), []);
 });
 
 /** Walks from a district's side of portal i straight at it for `secs`; returns reported portals and whether the line was crossed. */
@@ -445,7 +447,7 @@ function walkInto(i: number, me: DistrictId, level: number, secs: number, offset
   const spawn = DISTRICTS.find((d) => d.id === me)!.spawn;
   const side = Math.sign(p.axis === 'x' ? spawn[0] - p.x : spawn[1] - p.z);
   const c = new PlayerController(me);
-  c.portalClosed = (k) => portalBlock({ level }, k) !== null;
+  c.portalClosed = (k) => portalBlock({ level }, PORTALS[k]!.edge) !== null;
   if (p.axis === 'x') { c.x = p.x + side * 8; c.z = p.z + offset; } else { c.z = p.z + side * 8; c.x = p.x + offset; }
   const hits: number[] = [];
   let depth = 8;
@@ -458,9 +460,9 @@ function walkInto(i: number, me: DistrictId, level: number, secs: number, offset
 }
 
 test('QA barricades: a closed portal is solid, refuses once per push, and never moves the trader backwards', () => {
-  for (const [i, p] of PORTALS.entries()) for (const me of [RING[i]!, RING[(i + 1) % RING.length]!]) {
+  for (const [i, p] of PORTALS.entries()) for (const me of p.ferry ? [portalEnds(p)[p.face ?? 0]] : portalEnds(p)) {
     for (const level of LEVELS_TRIED) {
-      if (!portalBlock({ level }, i)) continue;
+      if (!portalBlock({ level }, p.edge) || districtBlock({ level }, me)) continue;
       for (let offset = -p.half + 0.5; offset <= p.half - 0.5; offset += 0.5) {
         const { hits, depth } = walkInto(i, me, level, 2.5, offset);
         assert.deepEqual(hits, [i], `portal ${i} from ${me} at ${offset}: one toast in 2.5 s`);
@@ -486,8 +488,12 @@ test('QA barricades: the guard at a closed road or gate can be spoken to, an ope
   const c = new PlayerController('hampi_bazaar');
   c.x = -36; c.z = -4;
   assert.notEqual(c.findNearestInteractable('hampi_bazaar')?.kind, 'gate');
-  for (const [i, me] of [[3, 'moorish_quarter'], [4, 'soolai_bazaar']] as const) {
-    assert.equal(at(i, me, 9)?.portalIndex, i);
+  for (const [i, me] of [[3, 'moorish_quarter'], [4, 'soolai_bazaar'], [6, 'pan_supari'], [7, 'vitthala_bazaar']] as const) {
+    assert.equal(at(i, me, i === 6 ? 5 : i === 7 ? 10 : 9)?.portalIndex, i);
+  }
+  for (const [i, me] of [[7, 'vitthala_bazaar'], [8, 'anegundi']] as const) {
+    const open = at(i, me, 11);
+    assert.deepEqual([open?.kind, open?.portalIndex, open?.label], ['gate', i, 'Coracle Ferry'], 'an open ferry is still spoken to: Honna asks the fare');
   }
 });
 
@@ -496,7 +502,7 @@ test('QA gating UI: map, prompt and refusal all answer a closed road with the sa
     const { root, ui } = mkUi();
     const s = Object.assign(createGame(1), { level, choices: ['patron', 'scribe'] });
     ui.setPanel({ kind: 'map' }, s);
-    assert.equal(root.innerHTML.split('🔒').length - 1, RING.filter((d) => districtBlock(s, d)).length);
+    assert.equal(root.innerHTML.split('🔒').length - 1, DISTRICT_IDS.filter((d) => districtBlock(s, d)).length);
     assert.equal((root.innerHTML.match(/data-act="fast-travel"/g) ?? []).length, level < 3 ? 0 : level < 5 ? 1 : 2);
     ui.setPanel({ kind: 'none' }, s);
     ui.render(s, { kind: 'gate', label: 'Talarigatta Toll Gate', portalIndex: 4, dist: 1 });
@@ -504,7 +510,7 @@ test('QA gating UI: map, prompt and refusal all answer a closed road with the sa
   }
   const { root, ui } = mkUi();
   ui.setPanel({ kind: 'none' }, createGame(1));
-  for (const lock of ['krishna_locked', 'city_locked', 'vitthala_locked'] as const) {
+  for (const lock of ['krishna_locked', 'city_locked', 'kamalapura_locked', 'vitthala_locked', 'anegundi_locked'] as const) {
     ui.onSimEvents([{ t: 'refused', reason: lock }], createGame(1));
     assert.ok(root.innerHTML.includes(`<div class="ht-toast">${lockText(lock)}</div>`));
   }
@@ -640,4 +646,45 @@ test('QA copy: every refusal the sim can give has a line', () => {
   assert.ok(reasons.size > 12);
   reasons.delete('sell'); // tradeTag's answer, not a refusal
   for (const r of reasons) assert.ok(r in LOCK_LEVEL || r in REFUSAL_TEXT, r);
+});
+
+test('the trader wades through the tank and canal, but roads bridge the canal and the river stays closed', () => {
+  const t = KAMALAPURA_TANK;
+  assert.ok(wadeAt((t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2), 'tank centre');
+  let wetCanal = 0;
+  let bridges = 0;
+  for (let x = -94; x < 94; x++) {
+    for (let z = -88; z < 88; z++) {
+      const [cx, cz] = [x + 0.5, z + 0.5];
+      if (onCanal(cx, cz) && onRoad(cx, cz)) {
+        bridges++;
+        assert.ok(!wadeAt(cx, cz), `road over the canal at ${cx},${cz} is dry`);
+      } else if (onCanal(cx, cz) && wadeAt(cx, cz) && !blockedAt(cx, cz)) wetCanal++;
+      if (wadeAt(cx, cz)) assert.ok(inTank(cx, cz) || onCanal(cx, cz));
+    }
+  }
+  assert.ok(wetCanal > 100 && bridges > 0, `${wetCanal} wet canal cells, ${bridges} bridged`);
+  // One answer per painted cell, wherever in the cell the trader stands
+  assert.equal(wadeAt(t.x0 + 0.01, t.z0 + 0.01), wadeAt(t.x0 + 0.99, t.z0 + 0.99));
+  for (let x = -90; x < 90; x += 3) assert.ok(blockedAt(x, RIVER_Z), `river at x ${x}`);
+  for (const d of DISTRICTS) assert.ok(!wadeAt(...d.spawn), `${d.id} spawn is dry`);
+  for (const p of PLACES) if (p.m in DOORS) assert.ok(!wadeAt(...doorstep(p)), `${p.m} doorstep is dry`);
+});
+
+test('wading slows the trader to WADE_PACE and sinks the model, then dry ground restores full pace', () => {
+  const t = KAMALAPURA_TANK;
+  const c = new PlayerController('pan_supari');
+  const walk = (x: number, z: number) => {
+    [c.x, c.z] = [x, z];
+    c.step(0.1, 1, 0, 'pan_supari');
+    return c.x - x;
+  };
+  const wet = walk(t.x0 + 4, (t.z0 + t.z1) / 2);
+  assert.ok(c.wading);
+  const [sx, sz] = DISTRICTS.find((d) => d.id === 'pan_supari')!.spawn;
+  const dry = walk(sx, sz);
+  assert.ok(!c.wading && dry > 0.9, `dry stride ${dry}`);
+  assert.ok(Math.abs(wet / dry - WADE_PACE) < 1e-9, `wet ${wet} vs dry ${dry}`);
+  const src = readFileSync('src/world/actors.ts', 'utf8');
+  assert.match(src, /wadeAt\(x, z\)/, 'the model reads the same water test as movement');
 });

@@ -5,8 +5,8 @@ import type { ModelMeta } from '../src/models/types.ts';
 import { blockedAt, PlayerController } from '../src/engine/player.ts';
 import { buildCrowds } from '../src/world/crowds.ts';
 import { buildScatter } from '../src/world/scatter.ts';
-import { BARRIERS, BARRIER_T, DISTRICTS, DOORS, doorstep, PLACES, PORTALS, RIVER_Z, TIER_PROPS, WORLD } from '../src/world/layout.ts';
-import { RING } from '../src/sim/data.ts';
+import { BARRIERS, BARRIER_T, DISTRICTS, DOORS, doorstep, PLACES, PORTALS, RIVER_N, RIVER_Z, TIER_PROPS, WORLD } from '../src/world/layout.ts';
+import { DISTRICT_IDS } from '../src/sim/data.ts';
 
 interface R { id: string; x0: number; x1: number; z0: number; z1: number }
 const rect = (id: string, px: number, pz: number, ry: number, c: { x: number; z: number; w: number; d: number }): R => {
@@ -37,7 +37,7 @@ const key = (x: number, z: number) => `${x},${z}`;
 /** Flood fill for a player of radius 0.4 on a 0.5 grid. */
 function reach(start: readonly [number, number], extra: R[] = []): Set<string> {
   const r = 0.4, step = 0.5, all = [...solids, ...extra];
-  const blocked = (x: number, z: number) => x < WORLD.minX || x > WORLD.maxX || z < RIVER_Z || z > WORLD.maxZ ||
+  const blocked = (x: number, z: number) => x < WORLD.minX || x > WORLD.maxX || z < WORLD.minZ || z > WORLD.maxZ || (z < RIVER_Z && z > RIVER_N) ||
     all.some((s) => x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r);
   const seen = new Set([key(...start)]), queue: [number, number][] = [[...start]];
   while (queue.length) {
@@ -58,8 +58,11 @@ test('barriers stay clear of models', () => {
   assert.deepEqual(hits, []);
 });
 
-test('every spawn, shop front and gate is reachable on foot', () => {
-  const seen = reach(DISTRICTS[0]!.spawn), missing: string[] = [];
+const ANEGUNDI = DISTRICTS.find((d) => d.id === 'anegundi')!.spawn;
+test('every spawn, shop front and gate is reachable on foot, from Hampi or from the Anegundi landing', () => {
+  const city = reach(DISTRICTS[0]!.spawn), far = reach(ANEGUNDI), missing: string[] = [];
+  assert.ok(!city.has(key(...ANEGUNDI)), 'only the coracle crosses the Tungabhadra');
+  const seen = new Set([...city, ...far]);
   for (const d of DISTRICTS) if (!seen.has(key(...d.spawn))) missing.push(`spawn ${d.id}`);
   for (const p of PLACES) if (/^(stall_|npc_|guild_hall|player_stand)/.test(p.m)) {
     const f = meta(p.m).d / 2 + 1, ry = p.ry ?? 0;
@@ -83,7 +86,7 @@ test('districts are sealed: portals are the only way through', () => {
 
 test('stands: one per district, solid, reachable on foot from its own spawn and offered right there', () => {
   const stands = PLACES.filter((p) => p.m === 'player_stand');
-  assert.deepEqual(stands.map((p) => p.id).sort(), [...RING].sort());
+  assert.deepEqual(stands.map((p) => p.id).sort(), [...DISTRICT_IDS].sort());
   assert.ok(meta('player_stand').colliders.length > 0);
   const closed: R[] = PORTALS.map((p) => ({ id: 'portal', x0: p.x - (p.axis === 'x' ? 0.5 : p.half), x1: p.x + (p.axis === 'x' ? 0.5 : p.half), z0: p.z - (p.axis === 'x' ? p.half : 0.5), z1: p.z + (p.axis === 'x' ? p.half : 0.5) }));
   for (const p of stands) {
@@ -113,8 +116,13 @@ test('city props: walk-through, clear of walls and buildings, and every arch spa
   }
 });
 
-test('the city is 1.30 to 1.40 times as wide and deep as the old 140 by 132, and walking keeps up', () => {
-  for (const k of [(WORLD.maxX - WORLD.minX) / 140, (WORLD.maxZ - WORLD.minZ) / 132]) assert.ok(k >= 1.3 && k <= 1.4, String(k));
+test('the city is 1.30 to 1.40 times as wide as the old 140, Kamalapura and Anegundi stretch the depth past the river, and walking keeps up', () => {
+  const k = (WORLD.maxX - WORLD.minX) / 140, deep = (WORLD.maxZ - WORLD.minZ) / 132;
+  assert.ok(k >= 1.3 && k <= 1.4, String(k));
+  assert.ok(deep >= 1.7 && deep <= 1.9, String(deep));
+  for (const d of DISTRICTS) {
+    assert.ok(d.x - d.w / 2 >= WORLD.minX && d.x + d.w / 2 <= WORLD.maxX && d.z - d.d / 2 >= WORLD.minZ && d.z + d.d / 2 <= WORLD.maxZ, d.id);
+  }
   const stride = (cart: number) => {
     const p = new PlayerController('hampi_bazaar'), x = p.x;
     p.cart = cart;

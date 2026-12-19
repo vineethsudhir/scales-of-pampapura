@@ -1,6 +1,6 @@
-import { CHOICES, DEEDS, FEATURE, GOOD, GOODS, HOMES, OPENS_AT, RING } from '../sim/data.ts';
-import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, HomeId, Path, Pricing, StandKind, Tally, Tier } from '../sim/data.ts';
-import { levelGoals, pathOf } from '../sim/engine.ts';
+import { C, CHOICES, DEEDS, DISTRICT_IDS, FEATURE, GOOD, GOODS, HOMES, OPENS_AT, SEASONS } from '../sim/data.ts';
+import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, HomeId, Path, Pricing, SeasonId, StandKind, Tally, Tier } from '../sim/data.ts';
+import { levelGoals, pathOf, seasonOf } from '../sim/engine.ts';
 import type { Ending, Goal, InsightId, SimState } from '../sim/engine.ts';
 
 /**
@@ -20,6 +20,14 @@ export const TIER_INFO: Record<Tier, { mark: string; name: string }> = {
   3: { mark: '🏛 III', name: 'Golden Metropolis' }, 4: { mark: '🏛 IV', name: 'The Long Dusk' },
 };
 
+/** The HUD shows the icon; the ledger adds the note. */
+export const SEASON_INFO: Record<SeasonId, { icon: string; name: string; note: string }> = {
+  summer: { icon: '☀️', name: 'Summer', note: 'Coast ships crowd Vitthala: pepper sells high, imports come cheaper.' },
+  monsoon: { icon: '🌧️', name: 'Monsoon', note: 'The river swells and the ferry costs double; betel lush, cloth and pepper tight.' },
+  festival: { icon: '🪔', name: 'Mahanavami', note: 'The Royal Centre pays a fifth more, and every stand booms.' },
+  harvest: { icon: '🌾', name: 'Harvest', note: 'Granaries full: betel and cloth cheap, and the river calm.' },
+};
+
 export const GOOD_INFO: Record<GoodId, { icon: string; name: string; note?: string }> = {
   betel: { icon: '🍃', name: 'Betel', note: 'wilts overnight' },
   pepper: { icon: '⚫', name: 'Pepper' },
@@ -32,12 +40,14 @@ export const GOOD_INFO: Record<GoodId, { icon: string; name: string; note?: stri
 export const DISTRICT_NAME: Record<DistrictId, string> = {
   hampi_bazaar: 'Hampi Bazaar', krishna_bazaar: 'Krishna Bazaar', pan_supari: 'Pan Supari & Royal Centre',
   moorish_quarter: 'Moorish Quarter', vitthala_bazaar: 'Vitthala Bazaar', soolai_bazaar: 'Soolai Bazaar',
+  kamalapura: 'Kamalapura', anegundi: 'Anegundi Citadel',
 };
 
-// ---------- the six stands: who lets them out, and the prices a trader can set ----------
+// ---------- the eight stands: who lets them out, and the prices a trader can set ----------
 export const STAND_NAME: Record<DistrictId, string> = {
   hampi_bazaar: 'Hemakuta Garland Stand', krishna_bazaar: 'Canal Cloth Stand', pan_supari: 'Royal Betel Stand',
   moorish_quarter: 'Caravan Road Stand', vitthala_bazaar: 'Chariot Street Stand', soolai_bazaar: 'Gem Row Stand',
+  kamalapura: 'Caravan Yard Stand', anegundi: 'Anegundi Citadel Stand',
 };
 export const STAND_KIND: Record<StandKind, { prompt: string; line: string }> = {
   rent: { prompt: '🧺 Stand to rent', line: 'Pilgrims come and go; the rent comes every night.' },
@@ -46,7 +56,12 @@ export const STAND_KIND: Record<StandKind, { prompt: string; line: string }> = {
 };
 /** Who bids against the trader: the guild's two regulars, or the one loud rival at an auction. */
 export const TENDER_RIVALS = ['Bellary Syndicate', 'Chetti Guild'] as const;
-export const AUCTION_RIVAL: Partial<Record<DistrictId, string>> = { moorish_quarter: 'Hormuz Factor', vitthala_bazaar: 'Goan Syndicate' };
+export const AUCTION_RIVAL: Partial<Record<DistrictId, string>> = { moorish_quarter: 'Hormuz Factor', vitthala_bazaar: 'Goan Horse Cartel', anegundi: 'Goan Horse Cartel' };
+/** The two rival houses, one line each, said wherever they bid against the trader. */
+export const RIVAL_LINE: Record<string, string> = {
+  'Bellary Syndicate': 'Bellary: “Coin is loud, but our name is older.”',
+  'Goan Horse Cartel': 'The Cartel: “Horses, harbours, stands: we buy whatever moves.”',
+};
 /** What the rival shouts with each of his bids, first to last. */
 export const CALLOUTS = ['A fair corner. I open!', 'My ship paid for bigger corners than this!', 'My last word, and my uncle will weep!'] as const;
 export const PRICING_INFO: Record<Pricing, { icon: string; name: string }> = {
@@ -120,12 +135,12 @@ export const NPC_PROFILES: Record<string, NpcProfile> = {
   },
   allasani_peddana: {
     name: 'Allasani Peddana', title: 'Poet of the Raya’s court',
-    greetings: ['Trade fairly, pedlar, and come back when the new Raya sits.', 'Bring wealth, honour and clean hands on Day 20; I will speak.', 'The golden court has passed into poetry.'],
+    greetings: ['Trade fairly, pedlar, and come back when the new Raya sits.', `Bring wealth, honour and clean hands on Day ${C.courtDay}; I will speak.`, 'The golden court has passed into poetry.'],
     services: ['seat'],
   },
   kunjali_kozhikode: {
     name: 'Marakkar Moideen', title: 'Spice caravaneer of Calicut',
-    greetings: ['Monsoon or Portuguese, someone always gets paid to carry pepper.', 'Days 18 to 20 are Mahanavami: everything sells dearer here!', 'The coast is thick with permits. Listen before you load.'],
+    greetings: ['Monsoon or Portuguese, someone always gets paid to carry pepper.', 'All Mahanavami season, everything here sells a fifth dearer!', 'The coast is thick with permits. Listen before you load.'],
     services: ['trade'],
   },
   khwaja_mir_hasan: {
@@ -145,7 +160,7 @@ export const NPC_PROFILES: Record<string, NpcProfile> = {
   },
   ramaswamy_road_crier: {
     name: 'Singappa the Bell-Crier', title: 'Scout of the southern road',
-    greetings: ['The city pays for supper; Vitthala pays for houses!', 'Never cross a toll gate with an empty cart!', 'The road south stands ready, should the walls break.'],
+    greetings: ['Kamalapura feeds the city; Vitthala pays for houses!', 'Never cross a toll gate with an empty cart!', 'The road south to Chandragiri stands ready, should the walls break.'],
     services: ['trade'],
   },
   duarte_vaz: {
@@ -155,12 +170,12 @@ export const NPC_PROFILES: Record<string, NpcProfile> = {
   },
   marco_aniello_ferraro: {
     name: 'Messer Lorenzo Carafa', title: 'Spice merchant of Venice and Naples',
-    greetings: ['First your name, amico, then we haggle!', 'You have an eye. One day I sail home, perhaps with a partner.', 'My ship waits until Day 25. Come and see my quiet mountain!'],
+    greetings: ['First your name, amico, then we haggle!', 'You have an eye. One day I sail home, perhaps with a partner.', `My ship waits until Day ${C.voyageTo}. Come and see my quiet mountain!`],
     services: ['voyage', 'trade'],
   },
   malla_coracle_ferryman: {
     name: 'Honna of the Coracle', title: 'River boatman',
-    greetings: ['Across those boulders lies Anegundi, older than any king.', 'The river takes its fee from everyone.', 'The northern bank has gone strangely quiet.'],
+    greetings: ['Anegundi was old before any Raya; mind the boulders.', 'The river takes its fee, and twice over in the monsoon.', 'The northern bank has gone strangely quiet.'],
     services: ['trade'],
   },
   chinnadevi_veena: {
@@ -216,30 +231,30 @@ export const LEVEL_TEXT: readonly LevelText[] = [
     shadow: 'After dusk, men without names bow to you.',
     survivor: 'Your cart now creaks louder than the temple bells.',
   } },
-  { title: 'The Golden Age', task: 'Grow richer', beat: 'Krishnadevaraya builds canals, and every faction calls for your coin.' },
+  { title: 'The Golden Age', task: 'Grow richer', beat: 'Krishnadevaraya builds canals, and the Bellary Syndicate buys up every barge.' },
   { title: 'The Emperor’s Eyes', task: 'Grow richer', beat: {
     council: 'Peddana asks how your name would sit in a royal verse.',
     voyage: 'Lorenzo taps his map where a quiet mountain overlooks a bay.',
     shadow: 'The Raya’s spies count your carts, and come up one short.',
     survivor: 'An old bullock-driver shows you the quiet road to Chandragiri.',
   } },
-  { title: 'Mahanavami Fever', task: 'Grow richer', beat: 'Lamps, elephants, silver: for three days the royal city overpays.' },
-  { title: 'The Eight Seats', task: 'Grow richer', beat: 'Seven seats are filled, four roads lie open, and dawn will not wait.' },
-  { title: 'The Imperial Court', task: '👑 Pan Supari on Day 20', beat: {
+  { title: 'Mahanavami Fever', task: 'Grow richer', beat: 'Lamps, elephants, silver: all season long the royal city overpays.' },
+  { title: 'The Eight Seats', task: 'Grow richer', beat: 'Seven seats are filled, and the Bellary Syndicate already eyes the eighth.' },
+  { title: 'The Imperial Court', task: `👑 Pan Supari on Day ${C.courtDay}`, beat: {
     council: 'One seat stands empty, and the whole court is looking at you.',
     voyage: 'The court calls your name, but your eyes keep finding the river.',
     shadow: 'Come before the throne with clean hands, or do not come.',
     survivor: 'The drums summon every honest merchant to the throne.',
   } },
-  { title: 'Lorenzo’s Ship', task: '⛵ Find Lorenzo by Day 25', beat: {
+  { title: 'Lorenzo’s Ship', task: `⛵ Find Lorenzo by Day ${C.voyageTo}`, beat: {
     council: 'The poets have moved on, but Lorenzo’s ship has not.',
     voyage: 'The ship is loaded, and one berth carries your misspelt name.',
-    shadow: 'A ship asks fewer questions than a guard.',
+    shadow: 'The Goan Horse Cartel owns the harbour, and a ship asks fewer questions.',
     survivor: 'One ship leaves before the storm, and it has room.',
   } },
-  { title: 'Twilight of Hampi', task: '🐂 Hold on until Day 28', beat: {
+  { title: 'Twilight of Hampi', task: `🐂 Hold on until Day ${C.days}`, beat: {
     council: 'The poets have fled; only your ledgers still speak for Hampi.',
-    voyage: 'The last sail is gone, and smoke climbs over Talikota.',
+    voyage: 'The last sail is gone, and the Goan Horse Cartel sells to both armies.',
     shadow: 'No guards are left to dodge, only smoke over Talikota.',
     survivor: 'Smoke climbs over Talikota, but your oxen already face south.',
   } },
@@ -271,14 +286,15 @@ const goalCount = (g: Goal) => (g.id in GOAL_ICON ? `${GOAL_ICON[g.id as Tally]}
 export const goalText = (s: SimState) => levelGoals(s).map(goalCount).filter(Boolean).join(' · ');
 
 export const LOCK_LEVEL: Record<DistrictLock, number> = {
-  krishna_locked: OPENS_AT.krishna_bazaar, city_locked: OPENS_AT.pan_supari, vitthala_locked: OPENS_AT.vitthala_bazaar,
+  krishna_locked: OPENS_AT.krishna_bazaar, city_locked: OPENS_AT.pan_supari, kamalapura_locked: OPENS_AT.kamalapura,
+  vitthala_locked: OPENS_AT.vitthala_bazaar, anegundi_locked: OPENS_AT.anegundi,
 };
 export const isLock = (reason: string): reason is DistrictLock => reason in LOCK_LEVEL;
 export const lockText = (lock: DistrictLock) => `🔒 Level ${LOCK_LEVEL[lock]}`;
 const FEATURE_CHIP: Partial<Record<Feature, string>> = { cart: '🛒 Carts', hire: '🤝 Helpers', stands: '🧺 Stands', contracts: '📜 Contracts', credit: '🏦 Loans', auctions: '🔨 Auctions' };
 /** What a new level brings, as chips on its card. Derived from the sim's own tables. */
 export const levelOpens = (level: number): string[] => level === 1 ? [] : [
-  ...RING.filter((d) => OPENS_AT[d] === level).map((d) => `🔓 ${DISTRICT_NAME[d].split(' &')[0]}`),
+  ...DISTRICT_IDS.filter((d) => OPENS_AT[d] === level).map((d) => `🔓 ${DISTRICT_NAME[d].split(' &')[0]}`),
   ...GOODS.filter((g) => GOOD[g].level === level).map((g) => `${GOOD_INFO[g].icon} ${GOOD_INFO[g].name}`),
   ...(Object.keys(FEATURE_CHIP) as Feature[]).filter((f) => FEATURE[f] === level).map((f) => FEATURE_CHIP[f]!),
   ...(HOMES.canal.level === level ? ['🏠 Homes'] : []),
@@ -307,6 +323,13 @@ export const ENDING_TEXT: Record<Ending, { badge: string; title: string; story: 
     history: 'Krishnadevaraya’s Ashtadiggajas, the “eight elephants” of his court, were Telugu poets, Allasani Peddana among them. In the Amuktamalyada he urged kings to improve harbours and welcome foreign merchants.',
   },
 };
+
+/** The ending's one line of legacy: the house, the stands, the seasons lived through, and the road taken. */
+export function legacyLine(s: SimState): string {
+  const seasons = SEASONS.slice(0, SEASONS.indexOf(seasonOf(s.day)) + 1).map((id) => SEASON_INFO[id].icon).join('');
+  const path = PATH_INFO[pathOf(s)];
+  return `🏠 ${HOME_INFO[s.home].name} · 🧺 ${Object.keys(s.stands).length} · ${seasons} · ${path.icon} ${path.name}`;
+}
 
 export const INSIGHT_TEXT: Record<InsightId, { title: string; lesson: string; modern: string }> = {
   time_for_money: { title: 'Time for Money', lesson: 'A wage is certain, but a day has only four watches.', modern: 'salaries are steady; savings put to work can grow.' },
@@ -344,6 +367,7 @@ export const REFUSAL_TEXT: Record<string, string> = {
   not_adjacent: 'Too far for one walk.',
   no_watches: 'Day is done. Sleep [N].',
   toll: 'Not enough 🪙 for the toll. Sell something.',
+  fare: 'Not enough 🪙 for the ferry. Sell something.',
   credit: 'No one will lend to you now.',
   max: 'No cart is grander than yours.',
   contract: 'Not possible now.',

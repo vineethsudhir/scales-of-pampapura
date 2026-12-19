@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { C, CHOICES, GOODS, LEVELS, OPENS_AT, RING } from '../src/sim/data.ts';
+import { C, CHOICES, DISTRICT_IDS, GOODS, LEVELS, OPENS_AT } from '../src/sim/data.ts';
 import type { ChoiceDef, ChoiceId, DistrictId, Path } from '../src/sim/data.ts';
 import {
   buyPrice, createGame, dispatch, districtBlock, levelChoices, levelGoals, maxBuy, netWorth, nightRisk, openChoices, pathOf,
@@ -14,6 +14,7 @@ import * as T from '../src/ui/text.ts';
 import { GameUI } from '../src/ui/ui.ts';
 import type { ActivePanel, UiCallbacks } from '../src/ui/ui.ts';
 import { WONDERS } from '../src/ui/wonders.ts';
+import { PORTALS } from '../src/world/layout.ts';
 import { arrowPoint, guideGoal, guidePoint, isUnlockLevel, nextTap, parseAssistMode, showMoveGuide, stallPanel } from '../src/world/guide.ts';
 
 /** One side taken at each of the first `n` crossroads. */
@@ -40,7 +41,7 @@ test('levels: twenty of them, each with its own words, and a calendar that only 
   assert.equal(new Set(T.LEVEL_TEXT.map((l) => l.title)).size, 20);
   LEVELS.forEach((l, i) => assert.ok(i === 0 || l.byDay >= LEVELS[i - 1]!.byDay, `level ${i + 1}`));
   for (const n of CROSSROADS) assert.ok(LEVELS[n - 1]!.byDay > LEVELS[n - 2]!.byDay, `the choice on level ${n} stays open for at least a day`);
-  assert.deepEqual([1, ...RING.map((d) => OPENS_AT[d])].filter((n) => !Number.isInteger(n) || n < 1 || n > 20), []);
+  assert.deepEqual([1, ...DISTRICT_IDS.map((d) => OPENS_AT[d])].filter((n) => !Number.isInteger(n) || n < 1 || n > 20), []);
 });
 
 test('levels: every goal finishes its level, one level per command', () => {
@@ -48,7 +49,7 @@ test('levels: every goal finishes its level, one level per command', () => {
     worked: () => ({ t: 'work' }),
     bought: () => ({ t: 'buy', good: 'pepper', qty: 2 }),
     sales: (s) => (Object.assign(s.inv, { pepper: 1 }), { t: 'sell', good: 'pepper', qty: 1 }),
-    worth: (s) => ((s.cash = 1e4), { t: 'work' }),
+    worth: (s) => ((s.cash = 2e4), { t: 'work' }),
     maryada: (s) => ((s.maryada = 90), { t: 'work' }),
     hemakuta_hill: () => ({ t: 'visit', id: 'hemakuta_hill' }),
     guild_hall: () => ({ t: 'visit', id: 'guild_hall' }),
@@ -70,7 +71,7 @@ test('levels: every goal finishes its level, one level per command', () => {
   });
 });
 
-test('levels: a rich trader still climbs 1 to 17 one at a time, then waits for Day 20', () => {
+test('levels: a rich trader still climbs 1 to 17 one at a time, then waits for the court day', () => {
   const s = Object.assign(createGame(3), { cash: 1e5 });
   const seen = [1];
   const go = (...cmds: Command[]) => cmds.forEach((c) => dispatch(s, c).forEach((e) => {
@@ -89,22 +90,23 @@ test('levels: a rich trader still climbs 1 to 17 one at a time, then waits for D
   go({ t: 'visit', id: 'hemakuta_hill' });
   assert.deepEqual(seen, Array.from({ length: 18 }, (_, i) => i + 1));
   go({ t: 'visit', id: 'hemakuta_hill' });
-  assert.equal(s.level, 18, 'the court sits on Day 20, not before');
+  assert.equal(s.level, 18, `the court sits on Day ${C.courtDay}, not before`);
 });
 
-test('levels: the calendar never leaves anyone behind, and Days 20, 21 to 25 and 26 to 28 are Levels 18, 19 and 20', () => {
+test('levels: the calendar never leaves anyone behind, and the court day, the voyage window and the last fortnight are Levels 18, 19 and 20', () => {
   const s = createGame(11);
   const first: Partial<Record<DistrictId, number>> = {};
   while (!s.ending) {
-    for (const d of RING) if (!districtBlock(s, d)) first[d] ??= s.day;
-    if (s.day === 20) assert.equal(s.level, 18);
-    if (s.day >= 21 && s.day <= 25) assert.equal(s.level, 19);
-    if (s.day >= 26) assert.equal(s.level, 20);
+    for (const d of DISTRICT_IDS) if (!districtBlock(s, d)) first[d] ??= s.day;
+    if (s.day >= LEVELS[16]!.byDay && s.day <= C.courtDay) assert.equal(s.level, 18);
+    if (s.day >= C.voyageFrom && s.day <= C.voyageTo) assert.equal(s.level, 19);
+    if (s.day > C.voyageTo) assert.equal(s.level, 20);
     assert.ok(s.day < LEVELS[s.level - 1]!.byDay, `Day ${s.day} level ${s.level}`);
     dispatch(s, { t: s.destitute && s.watches ? 'porter' : 'endDay' });
   }
-  assert.deepEqual(first, { hampi_bazaar: 1, krishna_bazaar: 3, pan_supari: 5, moorish_quarter: 5, soolai_bazaar: 5, vitthala_bazaar: 8 });
+  assert.deepEqual(first, { hampi_bazaar: 1, krishna_bazaar: 3, pan_supari: 5, moorish_quarter: 5, soolai_bazaar: 5, kamalapura: 8, vitthala_bazaar: 12, anegundi: 14 });
   assert.equal(s.level, 20);
+  assert.equal(s.day, C.days);
 });
 
 test('levels: the season is plain JSON and replays the same, choices and all', () => {
@@ -120,7 +122,7 @@ test('levels: the season is plain JSON and replays the same, choices and all', (
   };
   assert.deepEqual(run(true), run(false));
   assert.equal(run(false).choices.length, 4);
-  assert.match(readFileSync('src/main.ts', 'utf8'), /hampi\.save\.v6/);
+  assert.match(readFileSync('src/main.ts', 'utf8'), /hampi\.save\.v7/);
 });
 
 test('dev: jump to any level 1 to 20 lands on a day that keeps it there', () => {
@@ -199,7 +201,7 @@ test('paths: the most-picked outcome leads, the latest breaks a tie, and the sto
 test('paths: none of them shuts an outcome; all four endings stay open after any choices', () => {
   for (const choices of [['patron', 'scribe', 'waterworks', 'oath'], ['hustler', 'letter', 'syndicate', 'berth'], ['hustler', 'nightmap', 'corner', 'nightking'], ['patron', 'scribe', 'corner', 'oxen']] as ChoiceId[][]) {
     const reach = (p: Partial<SimState>, c: Command): Ending | null => {
-      const s = at(18, { choices: [...choices], cash: 20000, maryada: 60, ...p });
+      const s = at(18, { choices: [...choices], cash: C.seatWorth * 2, maryada: 60, ...p });
       dispatch(s, c);
       return s.ending;
     };
@@ -224,7 +226,7 @@ test('paths: the smuggler’s map makes the night road safer, and heat makes it 
 
 /** Day and progress a level is normally played with. */
 const onDay = (level: number, p: Partial<SimState> = {}) =>
-  at(level, { cash: 5000, maryada: 60, cart: 2, choices: TAKEN, day: level === 18 ? 20 : level === 19 ? 22 : level === 20 ? 27 : 5, ...p });
+  at(level, { cash: 5000, maryada: 60, cart: 2, choices: TAKEN, day: level === 18 ? C.courtDay : level === 19 ? C.voyageFrom + 1 : level === 20 ? C.voyageTo + 3 : 5, ...p });
 
 test('guide: each level points at its own place', () => {
   const key = (s: SimState) => { const g = guideGoal(s); return g && `${g.at}:${g.place.id ?? g.place.m}`; };
@@ -237,8 +239,9 @@ test('guide: each level points at its own place', () => {
   assert.match(key(onDay(11))!, /^vitthala_bazaar:/);
   assert.equal(key(onDay(12)), 'vitthala_bazaar:stall_porcelain');
   assert.equal(key(onDay(18)), 'pan_supari:allasani_peddana');
-  assert.equal(key(onDay(19)), 'vitthala_bazaar:marco_aniello_ferraro');
-  assert.equal(key(onDay(19, { loan: { day: 20, principal: 5, owed: 5, dueDay: 26 } }))?.endsWith('ferraro'), false, 'no point sending a debtor to the ship');
+  const fare = { cash: C.voyageWorth + 500 };
+  assert.equal(key(onDay(19, fare)), 'vitthala_bazaar:marco_aniello_ferraro');
+  assert.equal(key(onDay(19, { ...fare, loan: { day: C.voyageFrom, principal: 5, owed: 5, dueDay: C.voyageFrom + 5 } }))?.endsWith('ferraro'), false, 'no point sending a debtor to the ship');
   assert.match(key(onDay(20))!, /:ramaswamy_road_crier$/);
 });
 
@@ -261,7 +264,7 @@ test('guide: silent while a choice waits, when the day is spent far from the goa
 });
 
 test('guide: never leads through a closed road', () => {
-  for (let level = 1; level <= 20; level++) for (const from of RING) {
+  for (let level = 1; level <= 20; level++) for (const from of DISTRICT_IDS) {
     const s = onDay(level, { at: from });
     const goal = guideGoal(s);
     if (districtBlock(s, from) || !goal) continue;
@@ -275,11 +278,11 @@ test('guide: never leads through a closed road', () => {
 });
 
 test('guide: from any open district, simply walking at the arrow arrives, on every level', () => {
-  for (const level of [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 18, 19, 20]) for (const from of RING) {
+  for (const level of [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 18, 19, 20]) for (const from of DISTRICT_IDS) {
     const s = onDay(level, { at: from, watches: 9 });
     if (districtBlock(s, from)) continue;
     const walker = new PlayerController(from);
-    walker.portalClosed = (i) => portalBlock(s, i) !== null;
+    walker.portalClosed = (i) => portalBlock(s, PORTALS[i]!.edge) !== null;
     let there = false;
     for (let t = 0; t < 60 * 60 && !there; t++) {
       const to = guidePoint(s)!;
@@ -423,7 +426,9 @@ test('toast: old news never covers a panel the player has just opened', () => {
 test('story card: names exactly what the level opens', () => {
   assert.deepEqual(T.levelOpens(3), ['🔓 Krishna Bazaar', ...T.levelOpens(3).slice(1)]);
   assert.ok(T.levelOpens(10).includes('🔓 Vitthala Bazaar') && T.levelOpens(10).includes('🏦 Loans'));
-  for (const n of [2, 6, 8, 9, 11, 13, 15, 18, 20]) assert.deepEqual(T.levelOpens(n), [], `level ${n}`);
+  assert.deepEqual(T.levelOpens(7)[0], '🔓 Kamalapura');
+  assert.deepEqual(T.levelOpens(11), ['🔓 Anegundi Citadel']);
+  for (const n of [2, 6, 8, 9, 13, 15, 18, 20]) assert.deepEqual(T.levelOpens(n), [], `level ${n}`);
 });
 
 // ---------------------------------------------------------------------------
@@ -467,7 +472,7 @@ test('copy guard: every panel stays a glance, not a page', () => {
   const limit: Partial<Record<ActivePanel['kind'], number>> = { story: 55, npc: 45, wonder: 45, gate: 50, work: 75, trade: 75, guild: 90, stand: 45, ledger: 110, map: 60, ending: 70, destitute: 35 };
   const panels: ActivePanel[] = [
     { kind: 'story' }, { kind: 'trade' }, { kind: 'work' }, { kind: 'guild' }, { kind: 'ledger' }, { kind: 'map' }, { kind: 'destitute' }, { kind: 'ending' },
-    ...RING.map((at): ActivePanel => ({ kind: 'stand', at })),
+    ...DISTRICT_IDS.map((at): ActivePanel => ({ kind: 'stand', at })),
     { kind: 'npc', npcId: 'allasani_peddana' }, { kind: 'npc', npcId: 'marco_aniello_ferraro' }, { kind: 'wonder', wonderId: 'hemakuta_hill' }, { kind: 'wonder', wonderId: 'gopuram_virupaksha' },
   ];
   let worst = '';
@@ -492,7 +497,7 @@ test('copy guard: no removed wall of text creeps back', () => {
 test('levels: goal strip counts the real goal', () => {
   const s = at(9);
   s.maryada = 12;
-  assert.equal(T.goalText(s), `💰${netWorth(s)}/350 · ★12/18`);
+  assert.equal(T.goalText(s), `💰${netWorth(s)}/400 · ★12/18`);
   assert.equal(T.goalText(at(1)), '0/1');
   assert.equal(T.goalText(at(6)), '', 'a place to visit needs no number');
   assert.equal(levelGoals(at(18)).length, 0);
@@ -536,7 +541,7 @@ test('price hints: trade and map show cheap/dear cues only across unlocked distr
   {
     const { root, ui } = mkUi();
     const s = at(3, { at: 'hampi_bazaar' });
-    s.x = Object.fromEntries(GOODS.map((g) => [g, RING.map(() => 0)])) as SimState['x'];
+    s.x = Object.fromEntries(GOODS.map((g) => [g, DISTRICT_IDS.map(() => 0)])) as SimState['x'];
     ui.setPanel({ kind: 'trade' }, s);
     assert.match(root.innerHTML, /▲ Krishna/);
     assert.doesNotMatch(root.innerHTML, /Vitthala|Royal/);

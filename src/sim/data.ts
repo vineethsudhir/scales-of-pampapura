@@ -1,7 +1,8 @@
 export type GoodId = 'betel' | 'pepper' | 'textile' | 'porcelain' | 'gem' | 'horse';
 export type DistrictId =
   | 'hampi_bazaar' | 'krishna_bazaar' | 'pan_supari'
-  | 'moorish_quarter' | 'vitthala_bazaar' | 'soolai_bazaar';
+  | 'moorish_quarter' | 'vitthala_bazaar' | 'soolai_bazaar'
+  | 'kamalapura' | 'anegundi';
 export type WorkerId = 'porter' | 'weaver_hand' | 'caravan_agent';
 export const GOODS: readonly GoodId[] = ['betel', 'pepper', 'textile', 'porcelain', 'gem', 'horse'];
 export const WORKERS_LIST: readonly WorkerId[] = ['porter', 'weaver_hand', 'caravan_agent'];
@@ -10,14 +11,26 @@ export const WORKERS_LIST: readonly WorkerId[] = ['porter', 'weaver_hand', 'cara
 export const RING: readonly DistrictId[] = [
   'hampi_bazaar', 'krishna_bazaar', 'pan_supari', 'moorish_quarter', 'vitthala_bazaar', 'soolai_bazaar',
 ];
-/** Ring edges [i, i+1] that pass through a Sunka customs gate into Vitthala International Bazaar: Bhima's (3) & Talarigatta (4). */
-export const GATED_EDGES: readonly number[] = [3, 4];
+/** Every district: the ring first, then the two outer ones. Columns of MULT and of SimState.x follow this order. */
+export const DISTRICT_IDS: readonly DistrictId[] = [...RING, 'kamalapura', 'anegundi'];
+/**
+ * The roads between districts. EDGES[i] for i < 6 is the ring road from RING[i] to RING[i + 1];
+ * Kamalapura hangs south of Pan Supari, Anegundi north of Vitthala across the river.
+ */
+export const EDGES: readonly (readonly [DistrictId, DistrictId])[] = [
+  ...RING.map((d, i) => [d, RING[(i + 1) % RING.length]!] as const),
+  ['pan_supari', 'kamalapura'],
+  ['vitthala_bazaar', 'anegundi'],
+];
+/** What a road costs: the Sunka toll at Bhima's (3) and Talarigatta (4), the coracle fare over the Tungabhadra (7). */
+export type Crossing = 'toll' | 'ferry';
+export const CROSSING: Partial<Record<number, Crossing>> = { 3: 'toll', 4: 'toll', 7: 'ferry' };
 
 /** The level that opens each district. Read it through districtBlock(), never directly. */
 export const OPENS_AT: Record<DistrictId, number> = {
-  hampi_bazaar: 1, krishna_bazaar: 3, soolai_bazaar: 5, pan_supari: 5, moorish_quarter: 5, vitthala_bazaar: 10,
+  hampi_bazaar: 1, krishna_bazaar: 3, soolai_bazaar: 5, pan_supari: 5, moorish_quarter: 5, kamalapura: 7, vitthala_bazaar: 10, anegundi: 11,
 };
-export type DistrictLock = 'krishna_locked' | 'city_locked' | 'vitthala_locked';
+export type DistrictLock = 'krishna_locked' | 'city_locked' | 'kamalapura_locked' | 'vitthala_locked' | 'anegundi_locked';
 /** Panels and buttons that wait: the level that brings each one. */
 export const FEATURE = { map: 3, cart: 4, hire: 5, endow: 5, stands: 5, contracts: 7, credit: 10, auctions: 10 } as const satisfies Record<string, number>;
 export type Feature = keyof typeof FEATURE;
@@ -32,34 +45,35 @@ export type Tally = 'worked' | 'bought' | 'sales' | 'worth' | 'maryada';
 /**
  * LEVELS[n - 1] is level n. It ends when ANY goal is met (and its choice, if it has one, is made),
  * or on the morning of `byDay` whatever happened, so nobody is ever stuck.
- * Levels 18, 19 and 20 have no goal: they are Day 20, Days 21-25 and Days 26-28.
+ * Acts I and II keep the quick first fortnight; Acts III and IV stretch over the four seasons.
+ * Levels 18, 19 and 20 have no goal: they are the court (Day 84), the ship (Days 85-98) and the long dusk (to Day 112).
  */
 export interface LevelDef { byDay: number; any: readonly (readonly [Tally, number] | readonly [Mark])[] }
 export const LEVELS: readonly LevelDef[] = [
-  // Act I: First Footsteps
+  // Act I: First Footsteps (summer)
   { byDay: 2,  any: [['worked', 1]] },
   { byDay: 3,  any: [['bought', 2]] },
   { byDay: 4,  any: [['sales', 1]] },
   { byDay: 5,  any: [['worth', 140]] },
   { byDay: 6,  any: [['worth', 200]] },
-  // Act II: A Rising Name
-  { byDay: 7,  any: [['hemakuta_hill'], ['deed']] },
-  { byDay: 8,  any: [['pan_supari']] },
-  { byDay: 8,  any: [['guild_hall'], ['helper']] },
-  { byDay: 8,  any: [['worth', 350], ['maryada', 18]] },
-  { byDay: 9,  any: [] },
-  { byDay: 10, any: [['vitthala_bazaar']] },
-  { byDay: 11, any: [['import'], ['musical_hall']] },
-  // Act III: Fortune and Faction
-  { byDay: 12, any: [['worth', 900]] },
-  { byDay: 14, any: [['worth', 1400]] },
-  { byDay: 15, any: [['worth', 2200]] },
-  { byDay: 17, any: [['worth', 3200]] },
-  { byDay: 19, any: [['worth', 4500]] },
-  // Act IV: Destiny
-  { byDay: 21, any: [] },
-  { byDay: 26, any: [] },
+  // Act II: A Rising Name (summer)
+  { byDay: 8,  any: [['hemakuta_hill'], ['deed']] },
+  { byDay: 10, any: [['pan_supari']] },
+  { byDay: 11, any: [['guild_hall'], ['helper']] },
+  { byDay: 12, any: [['worth', 400], ['maryada', 18]] },
+  { byDay: 14, any: [] },
+  { byDay: 17, any: [['vitthala_bazaar']] },
+  { byDay: 20, any: [['import'], ['musical_hall']] },
+  // Act III: Fortune and Faction (monsoon, then the Mahanavami season)
+  { byDay: 30, any: [['worth', 1500]] },
+  { byDay: 42, any: [['worth', 3000]] },
+  { byDay: 54, any: [['worth', 5000]] },
+  { byDay: 66, any: [['worth', 7500]] },
+  { byDay: 78, any: [['worth', 10500]] },
+  // Act IV: Destiny (Vijayadashami, then the harvest)
+  { byDay: 85, any: [] },
   { byDay: 99, any: [] },
+  { byDay: 999, any: [] },
 ];
 
 /** Each choice leans towards one of the four outcomes. It never locks the other three. */
@@ -158,6 +172,8 @@ export const STANDS: Record<DistrictId, StandDef> = {
   pan_supari:      { kind: 'tender',  price: 220, dues: 10, take: 34 },
   moorish_quarter: { kind: 'auction', price: 240, dues: 0,  take: 27 },
   vitthala_bazaar: { kind: 'auction', price: 360, dues: 0,  take: 38 },
+  kamalapura:      { kind: 'rent',    price: 90,  dues: 16, take: 30 }, // the caravan yard
+  anegundi:        { kind: 'auction', price: 420, dues: 0,  take: 40 }, // under the citadel
 };
 
 export type Pricing = 'volume' | 'fair' | 'luxury';
@@ -172,18 +188,19 @@ export const PRICING: Record<Pricing, { maryada: number; swing: Record<Footfall,
 export const PRICINGS = Object.keys(PRICING) as Pricing[];
 
 /**
- * Structural price multiplier per district, columns in RING order.
+ * Structural price multiplier per district, columns in DISTRICT_IDS order.
+ * Kamalapura stages the city's bulk goods cheap; Anegundi pays most for warhorses and digs its own gems.
  * Internal bazaars have modest local spreads; high-margin exports (pepper, textile, gem)
  * and exclusive international imports (porcelain, horse) flow through Vitthala Bazaar behind Sunka toll gates!
  */
 export const MULT: Record<GoodId, readonly number[]> = {
-  //          hampi krish  pan   moor  vitt  soolai
-  betel:     [0.96, 0.84, 1.12, 1.02, 1.24, 0.98],
-  pepper:    [0.78, 1.06, 0.98, 1.04, 1.38, 0.92],
-  textile:   [0.94, 0.80, 1.02, 1.05, 1.34, 0.96],
-  porcelain: [1.14, 1.12, 1.36, 1.22, 0.74, 1.16],
-  gem:       [0.98, 1.00, 1.08, 1.06, 1.32, 0.84],
-  horse:     [1.14, 1.12, 1.36, 1.18, 0.78, 1.08],
+  //          hampi krish  pan   moor  vitt  soolai kamal aneg
+  betel:     [0.96, 0.84, 1.12, 1.02, 1.24, 0.98, 0.86, 1.10],
+  pepper:    [0.78, 1.06, 0.98, 1.04, 1.38, 0.92, 0.82, 1.12],
+  textile:   [0.94, 0.80, 1.02, 1.05, 1.34, 0.96, 0.84, 1.10],
+  porcelain: [1.14, 1.12, 1.36, 1.22, 0.74, 1.16, 1.10, 1.24],
+  gem:       [0.98, 1.00, 1.08, 1.06, 1.32, 0.84, 1.02, 0.86],
+  horse:     [1.14, 1.12, 1.36, 1.18, 0.78, 1.08, 1.06, 1.40],
 };
 
 export interface CartDef { id: 'backpack' | 'handcart' | 'oxcart'; cap: number; horses: number; gems: number; price: number; upkeep: number; workBonus: number }
@@ -229,8 +246,25 @@ export const DEEDS = {
 } as const satisfies Record<string, DeedDef>;
 export type DeedId = keyof typeof DEEDS;
 
+export type SeasonId = 'summer' | 'monsoon' | 'festival' | 'harvest';
+/** The year turns once in a campaign, in the Deccan's own order. Each season lasts C.season days. */
+export const SEASONS: readonly SeasonId[] = ['summer', 'monsoon', 'festival', 'harvest'];
+export interface SeasonDef {
+  ferry: number;                                  // the coracle fare, times this
+  all: Partial<Record<GoodId, number>>;           // demand everywhere
+  local?: Partial<Record<DistrictId, Partial<Record<GoodId, number>>>>;
+  feast?: true;                                   // every stand sees the Mahanavami crowd
+}
+const royal = { betel: 1.2, pepper: 1.2, textile: 1.2, porcelain: 1.2, gem: 1.2, horse: 1.2 };
+export const SEASON: Record<SeasonId, SeasonDef> = {
+  summer:   { ferry: 1, all: {}, local: { vitthala_bazaar: { pepper: 1.12, porcelain: 0.9, horse: 0.9 } } }, // the coast ships are in
+  monsoon:  { ferry: 2, all: { betel: 0.85, pepper: 1.1, textile: 1.1 } },                                     // the river swells
+  festival: { ferry: 1, all: {}, local: { pan_supari: royal }, feast: true },                                  // Mahanavami
+  harvest:  { ferry: 0.75, all: { betel: 0.9, textile: 0.9 } },                                                // full granaries, a calm river
+};
+
 export const C = {
-  days: 28, eraII: 8, eraIII: 21, watches: 4,
+  days: 112, season: 28, eraII: 15, eraIII: 85, watches: 4,
   startCash: 60, startMaryada: 10,
   workWage: 18,
   spread: 0.02, kappa: 0.22,
@@ -239,9 +273,9 @@ export const C = {
   nightBase: 0.3, nightMap: 0.15, nightHeat: 0.12,
   eventChance: 0.45, rumourTruth: 0.75,
   porterWage: 18, nightPay: 140, recoverAt: 40,
-  courtDay: 20, seatWorth: 7500, seatMaryada: 50,
-  voyageFrom: 21, voyageTo: 25, voyageWorth: 2500, voyageMaryada: 30,
-  feastFrom: 18, feastTo: 20,
+  courtDay: 84, seatWorth: 58000, seatMaryada: 50,
+  voyageFrom: 85, voyageTo: 98, voyageWorth: 7500, voyageMaryada: 30,
+  ferryFlat: 5, ferryRate: 0.02,
   // sealed tender, in shares of the stand's price: the three bids, what Maryada 100 and the fair-price pledge add, and the rivals' range
   tenderBids: [0.75, 1, 1.3], tenderName: 0.5, tenderPledge: 0.15, rivalLow: 0.85, rivalHigh: 1.45,
   auctionStep: 0.5, auctionRounds: 3,

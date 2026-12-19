@@ -218,10 +218,10 @@ test('auction: leaving the district drops the sale, and a bid above the purse is
   assert.equal(JSON.stringify(t), before);
 });
 
-test('auction: the winner’s curse is real: a third-round win at the peak costs more than the stand gives back', () => {
+test('auction: the winner’s curse is real: a third-round win late in the year costs more than the stand gives back', () => {
   for (const at of kinds('auction')) {
     const first = STANDS[at].price + auctionStep(at), last = first + (C.auctionRounds - 1) * 2 * auctionStep(at);
-    const s = rich(1, { at, level: 10, day: 6 }); // sooner than the calendar ever opens an auction
+    const s = rich(1, { at, level: 17, day: C.days - 20 });
     assert.ok(first < standWorth(s, at) * 0.75, `${at}: the first bid is a bargain`);
     assert.ok(last > standWorth(s, at), `${at}: the last is not`);
     s.auction = { at, high: last - auctionStep(at), cap: 0 };
@@ -329,7 +329,7 @@ test('ruin: stands are sold for debts before carts, and a destitute trader keeps
 });
 
 test('endings: all four stay reachable for a trader who holds every stand', () => {
-  const reach = (p: Partial<SimState>, c: Command) => { const s = rich(1, { maryada: 60, stands: all('fair'), choices: ['patron', 'scribe', 'waterworks', 'oath'], ...p }); dispatch(s, c); return s.ending; };
+  const reach = (p: Partial<SimState>, c: Command) => { const s = rich(1, { cash: 7e4, maryada: 60, stands: all('fair'), choices: ['patron', 'scribe', 'waterworks', 'oath'], ...p }); dispatch(s, c); return s.ending; };
   assert.equal(reach({ level: 18, day: C.courtDay, at: 'pan_supari' }, { t: 'acceptSeat' }), 'council');
   assert.equal(reach({ level: 19, day: C.voyageFrom, at: 'vitthala_bazaar' }, { t: 'acceptVoyage' }), 'vesuvius');
   assert.equal(reach({ level: 20, day: C.days }, { t: 'endDay' }), 'chandragiri');
@@ -393,6 +393,7 @@ test('stand panel: each button sends its command, a losing tender names the riva
   assert.match(root.innerHTML, /Outbid by (Bellary Syndicate|Chetti Guild)/);
 
   s.at = 'moorish_quarter';
+  s.day = C.days - 20;
   ui.setPanel({ kind: 'stand', at: s.at }, s);
   assert.deepEqual(press('open-auction'), [{ t: 'openAuction' }]);
   ui.onSimEvents(dispatch(s, { t: 'openAuction' }), s);

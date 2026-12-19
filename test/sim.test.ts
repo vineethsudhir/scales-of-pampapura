@@ -52,37 +52,37 @@ test('ending 2: the last day always ends in Chandragiri', () => {
 });
 test('ending 3: the voyage needs window, place, worth and name', () => {
   const at = 'vitthala_bazaar' as const;
-  for (const bad of [{ day: 20 }, { day: 26 }, { cash: 0, cart: 0 }, { maryada: 29 }, { at: 'hampi_bazaar' as const }]) {
-    const s = rich(1, { at, day: 22, ...bad });
+  for (const bad of [{ day: C.courtDay }, { day: C.voyageTo + 1 }, { cash: 0, cart: 0 }, { maryada: 29 }, { at: 'hampi_bazaar' as const }]) {
+    const s = rich(1, { at, day: C.voyageFrom + 1, ...bad });
     dispatch(s, { t: 'acceptVoyage' });
     assert.equal(s.ending, null, JSON.stringify(bad));
   }
-  const s = rich(1, { at, day: 22 });
+  const s = rich(1, { at, day: C.voyageFrom + 1 });
   dispatch(s, { t: 'acceptVoyage' });
   assert.equal(s.ending, 'vesuvius');
 });
 test('ending 4: the council seat needs court day, place, worth, name, no debt, no heat', () => {
   const at = 'pan_supari' as const;
-  const loan = { day: 18, principal: 10, owed: 10, dueDay: 23 };
-  for (const bad of [{ day: 19 }, { cash: 4000 }, { maryada: 49 }, { heat: 1 }, { loan }]) {
-    const s = rich(1, { at, day: 20, ...bad });
+  const loan = { day: C.courtDay - 2, principal: 10, owed: 10, dueDay: C.courtDay + 3 };
+  for (const bad of [{ day: C.courtDay - 1 }, { cash: C.seatWorth / 2 }, { maryada: 49 }, { heat: 1 }, { loan }]) {
+    const s = rich(1, { at, day: C.courtDay, ...bad });
     dispatch(s, { t: 'acceptSeat' });
     assert.equal(s.ending, null, JSON.stringify(bad));
   }
-  const s = rich(1, { at, day: 20 });
+  const s = rich(1, { at, day: C.courtDay });
   dispatch(s, { t: 'acceptSeat' });
   assert.equal(s.ending, 'council');
 });
 test('doing nothing ruins you, but never soft-locks', () => {
   const s = createGame(3);
   let days = 0;
-  while (!s.ending && days++ < 40) { if (s.destitute) dispatch(s, { t: 'porter' }); dispatch(s, { t: 'endDay' }); }
+  while (!s.ending && days++ < C.days + 5) { if (s.destitute) dispatch(s, { t: 'porter' }); dispatch(s, { t: 'endDay' }); }
   assert.equal(s.ending, 'chandragiri');
   assert.ok(netWorth(s) < C.startCash);
 });
 test('progressive onboarding: starts debt-free in Hampi only, and the first road opens by one shift and two sacks', () => {
   const s = createGame(7);
-  assert.equal(s.version, 6);
+  assert.equal(s.version, 7);
   assert.equal(s.level, 1);
   assert.equal(s.loan, null);
   assert.deepEqual(dispatch(s, { t: 'travel', to: 'krishna_bazaar' })[0], { t: 'refused', reason: 'krishna_locked' });

@@ -4,9 +4,9 @@ import { CATALOG } from './models/catalog.ts';
 import { buildModel } from './models/index.ts';
 import { PAL } from './models/palette.ts';
 import type { ModelId } from './models/types.ts';
-import { FEATURE, OPENS_AT, RING } from './sim/data.ts';
+import { FEATURE, OPENS_AT } from './sim/data.ts';
 import type { DistrictId, HomeId } from './sim/data.ts';
-import { createGame, dispatch, districtBlock, era, featureUnlocked, isGated, levelChoices, netWorth, openChoices, portalBlock } from './sim/engine.ts';
+import { createGame, crossing, dispatch, districtBlock, era, featureUnlocked, levelChoices, netWorth, openChoices, portalBlock } from './sim/engine.ts';
 import type { Command, SimEvent, SimState } from './sim/engine.ts';
 import { AudioCue, parseAudioSettings } from './engine/audio.ts';
 import type { AudioBus } from './engine/audio.ts';
@@ -17,7 +17,7 @@ import { InputController } from './engine/input.ts';
 import { dailySeed, getSeedFromUrl, webPlatform } from './engine/platform.ts';
 import { PlayerController } from './engine/player.ts';
 import type { PortalEvent } from './engine/player.ts';
-import { DISTRICTS, DOORS, doorstep, MUSEUM_FLAGS, PLACES, PORTALS } from './world/layout.ts';
+import { DISTRICTS, DOORS, doorstep, MUSEUM_FLAGS, PLACES, PORTALS, portalTo } from './world/layout.ts';
 import type { InteriorKind, Place } from './world/layout.ts';
 import { stationNear, walkInside } from './world/interiors.ts';
 import type { Interior } from './world/interiors.ts';
@@ -29,7 +29,7 @@ import { GameUI } from './ui/ui.ts';
 import type { ActivePanel } from './ui/ui.ts';
 import { WONDER_IDS } from './ui/wonders.ts';
 
-const SAVE_KEY = 'hampi.save.v6';
+const SAVE_KEY = 'hampi.save.v7';
 const AUDIO_KEY = 'hampi.audio.v1'; // its own key: starting or ending a run never resets volumes
 const ASSIST_KEY = 'hampi.assist.v1';
 
@@ -148,6 +148,7 @@ async function runGame(mapOnly: boolean) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const world = buildWorld();
+  world.onBarLift = () => audio.stinger('barLift');
   const cam = new DioramaCamera();
   const audio = new AudioCue(parseAudioSettings(await webPlatform.load(AUDIO_KEY)));
   let assistMode: AssistMode = parseAssistMode(await webPlatform.load(ASSIST_KEY));
@@ -164,7 +165,7 @@ async function runGame(mapOnly: boolean) {
   if (rawSave) {
     try {
       const parsed = JSON.parse(rawSave) as { seed?: number; state?: SimState };
-      if (parsed.state?.version === 6 && !parsed.state.ending) {
+      if (parsed.state?.version === 7 && !parsed.state.ending) {
         savedState = parsed.state;
         if (!urlSeed && parsed.seed) currentSeed = parsed.seed;
       }
@@ -175,7 +176,9 @@ async function runGame(mapOnly: boolean) {
 
   let state: SimState = createGame(currentSeed);
   const player = new PlayerController(state.at);
-  player.portalClosed = (i) => portalBlock(state, i) !== null;
+  /** Bars by PORTALS index; the sim knows roads by EDGES index. */
+  const portalShut = (i: number) => portalBlock(state, PORTALS[i]!.edge) !== null;
+  player.portalClosed = portalShut;
   let pinnedCue: Cue | null = null;
   /** The room the trader is in, and the doorstep it lets out on. */
   let inside: Interior | null = null;
@@ -319,7 +322,7 @@ async function runGame(mapOnly: boolean) {
       cam.focusMonument(near.place.x, near.place.z, meta.h);
       ui.setPanel({ kind: 'wonder', wonderId: near.wonderId }, state);
     } else if (near.kind === 'gate' && near.portal && near.targetDistrict && near.portalIndex !== undefined) {
-      if (portalBlock(state, near.portalIndex)) {
+      if (portalShut(near.portalIndex)) {
         runCommand({ t: 'travel', to: near.targetDistrict }); // refusal toast, no toll modal
         return;
       }
@@ -371,12 +374,8 @@ async function runGame(mapOnly: boolean) {
     },
     onFastTravel(target: DistrictId) {
       leaveRoom();
-      if (!districtBlock(state, target) && isGated(state.at, target)) {
-        const idx = PORTALS.findIndex((_, i) => {
-          const a = RING[i]!;
-          const b = RING[(i + 1) % RING.length]!;
-          return (a === state.at && b === target) || (b === state.at && a === target);
-        });
+      if (!districtBlock(state, target) && crossing(state.at, target)) { // a toll gate or the ferry: pay or sneak
+        const idx = portalTo(state.at, target);
         if (idx >= 0) {
           openGate({ portalIndex: idx, portal: PORTALS[idx]!, targetDistrict: target }, true);
           return;
@@ -584,6 +583,8 @@ async function runGame(mapOnly: boolean) {
   let slowAccum = 0;
   let last = performance.now();
   let cardRead = false;
+  /** Seconds to the next wading slosh */
+  let sloshIn = 0;
 
   const frame = (now: number) => {
     const rawMs = now - last;
@@ -626,11 +627,19 @@ async function runGame(mapOnly: boolean) {
         }
       } else {
         player.cart = state.cart;
+        const wasWading = player.wading;
         const portalEvent = player.step(dt, mv.x, mv.z, state.at);
+        if (player.wading && !wasWading) {
+          audio.splash();
+          sloshIn = 0.45;
+        } else if (player.wading && Math.hypot(player.vx, player.vz) > 0.5 && (sloshIn -= dt) <= 0) {
+          audio.splash(false);
+          sloshIn = 0.45;
+        }
         if (portalEvent) {
-          if (portalBlock(state, portalEvent.portalIndex)) {
+          if (portalShut(portalEvent.portalIndex)) {
             runCommand({ t: 'travel', to: portalEvent.targetDistrict }); // refusal toast; the bar itself stops the player
-          } else if (portalEvent.portal.gate) {
+          } else if (portalEvent.portal.gate || portalEvent.portal.ferry) {
             player.pushBackFromPortal(portalEvent.portal, state.at); // however the panel is closed, stay outside
             openGate(portalEvent);
           } else {

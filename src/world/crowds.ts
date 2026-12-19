@@ -160,6 +160,36 @@ const DISTRICT_GRAPHS: readonly DistrictCrowdGraph[] = [
       { x: 20, z: -36, next: [3], poi: [23, -42] },           // 5: Warehouse loading yard
     ],
   },
+  // Kamalapura — the gatehouse, the caravan yard's pepper and cloth, and the long road south
+  {
+    district: 'kamalapura',
+    count: 10,
+    variants: ['porter', 'shopper', 'pilgrim'],
+    nodes: [
+      { x: -16, z: 93, next: [1, 7], poi: [-16, 88] },        // 0: Inside the gatehouse
+      { x: -16, z: 101, next: [0, 2, 3, 4] },                 // 1: Yard square
+      { x: -24, z: 101, next: [1], poi: [-30, 101] },         // 2: Pepper stall front
+      { x: -8, z: 102, next: [1, 4], poi: [-2, 102] },        // 3: Cloth stall front
+      { x: -16, z: 108, next: [1, 3, 5, 6] },                    // 4: Caravan crossroads
+      { x: -34, z: 108, next: [4], poi: [-34, 118] },         // 5: West caravan sheds
+      { x: 2, z: 108, next: [4], poi: [4, 118] },             // 6: East caravan sheds
+      { x: -8, z: 95, next: [0, 1], poi: [-2, 93] },          // 7: Caravan Yard Stand
+    ],
+  },
+  // Anegundi — the coracle landing, the warhorse corral and the old citadel
+  {
+    district: 'anegundi',
+    count: 7,
+    variants: ['foreigner', 'porter', 'pilgrim'],
+    nodes: [
+      { x: 64, z: -87, next: [1], poi: [64, -78.5] },         // 0: Above the landing steps
+      { x: 64, z: -93, next: [0, 2, 3, 4, 5] },                  // 1: Citadel crossroads
+      { x: 48, z: -93, next: [1], poi: [46, -99] },           // 2: Warhorse corral
+      { x: 78, z: -93, next: [1], poi: [80, -102] },          // 3: Bastion gate
+      { x: 76, z: -81, next: [1], poi: [76, -86] },           // 4: Gem stall front
+      { x: 56, z: -103, next: [1], poi: [52, -108] },         // 5: The citadel stand
+    ],
+  },
 ];
 
 function lerpAngle(a: number, b: number, t: number): number {

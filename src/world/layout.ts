@@ -1,5 +1,6 @@
 import { CATALOG } from '../models/catalog.ts';
 import type { ModelId } from '../models/types.ts';
+import { EDGES } from '../sim/data.ts';
 import type { DistrictId, GoodId, Tier } from '../sim/data.ts';
 
 /**
@@ -7,12 +8,19 @@ import type { DistrictId, GoodId, Tier } from '../sim/data.ts';
  * and public archaeological surveys of Vijayanagara:
  * - Screen UP (−z) = Geographic NORTH (Tungabhadra River, Anjanadri, Anegundi)
  * - Screen RIGHT (+x) = Geographic EAST (Vitthala, Moorish Quarter, Bhima's & Domed Gates)
- * - Screen DOWN (+z) = Geographic SOUTH (Royal Centre, Pan Supari, Kamalapura Tank)
+ * - Screen DOWN (+z) = Geographic SOUTH (Royal Centre, Pan Supari, Kamalapura Tank, Kamalapura suburb)
  * - Screen LEFT (−x) = Geographic WEST (Virupaksha, Hampi Bazaar, Krishna Bazaar, Hiriya Canal)
+ * The six ring districts fill z −59..88; Kamalapura lies south of the old wall, Anegundi north across the river.
  */
-export const WORLD = { minX: -94, maxX: 94, minZ: -88, maxZ: 88 };
-/** Northern Tungabhadra River shoreline: z <= RIVER_Z is water and never walkable. */
+export const WORLD = { minX: -94, maxX: 94, minZ: -116, maxZ: 124 };
+/** The Tungabhadra: water between its north shore RIVER_N and its south shore RIVER_Z, never walkable. */
 export const RIVER_Z = -59;
+export const RIVER_N = -77;
+/** Kamalapura begins south of the old city wall on this line. */
+export const SOUTH_WALL_Z = 88;
+/** The banks as the terrain draws them; the walkable shores above stay inside them. */
+export const riverSouthBankZ = (x: number) => RIVER_Z - 1.2 + Math.sin(x * 0.055) * 2.2 - Math.cos(x * 0.032) * 1.4;
+export const riverNorthBankZ = (x: number) => riverSouthBankZ(x) - 15 - Math.sin(x * 0.04 + 1.0) * 2.0;
 /** The sealed granite massif in the middle of the ring, and the great tank in the south. Terrain, scatter and barriers share them. */
 export const MATANGA = { x0: -14, x1: 32, z0: -11, z1: 35 };
 export const KAMALAPURA_TANK = { x0: -5, x1: 19, z0: 76, z1: 85 };
@@ -35,18 +43,40 @@ export const DISTRICTS: readonly District[] = [
   { id: 'moorish_quarter', label: 'Moorish Quarter', signature: 'textile',   x: 63,  z: 48,    w: 62,  d: 80, spawn: [60, 57] },
   { id: 'vitthala_bazaar', label: 'Vitthala Bazaar', signature: 'horse',     x: 63,  z: -25.5, w: 62,  d: 67, spawn: [60, -30] },
   { id: 'soolai_bazaar',   label: 'Soolai Bazaar',   signature: 'gem',       x: 9,   z: -35,   w: 46,  d: 48, spawn: [9, -30] },
+  { id: 'kamalapura',      label: 'Kamalapura',      signature: 'pepper',    x: 0,   z: 106,   w: 188, d: 36, spawn: [-16, 100] },
+  { id: 'anegundi',        label: 'Anegundi',        signature: 'horse',     x: 63,  z: -87.5, w: 62,  d: 57, spawn: [64, -92] },
 ];
 
-/** Crossing a portal line is one sim 'travel'. gate = Sunka toll. Index i joins RING[i] and RING[i+1]. */
-export interface Portal { x: number; z: number; axis: 'x' | 'z'; half: number; gate?: 'bhima' | 'talarigatta' }
+/**
+ * Crossing a portal line is one sim 'travel' along EDGES[edge]. gate = Sunka toll. ferry = one of the two coracle
+ * jetties: walking onto it takes the trader to the other bank. face: the guard stands on EDGES[edge][face]'s side.
+ */
+export interface Portal { x: number; z: number; axis: 'x' | 'z'; half: number; edge: number; gate?: 'bhima' | 'talarigatta'; ferry?: true; face?: 1 }
 export const PORTALS: readonly Portal[] = [
-  { x: -48, z: -3,  axis: 'z', half: 4 },                      // 0: hampi <-> krishna (Internal)
-  { x: -48, z: 35,  axis: 'z', half: 4 },                      // 1: krishna <-> pan supari (Internal)
-  { x: 32,  z: 57,  axis: 'x', half: 4 },                      // 2: pan supari <-> moorish (Internal Royal Arch)
-  { x: 60,  z: 8,   axis: 'z', half: 7, gate: 'bhima' },       // 3: moorish <-> vitthala (Bhima's Toll Gate!)
-  { x: 32,  z: -30, axis: 'x', half: 7, gate: 'talarigatta' }, // 4: vitthala <-> soolai (Talarigatta Toll Gate!)
-  { x: -14, z: -30, axis: 'x', half: 4 },                      // 5: soolai <-> hampi (Internal)
+  { x: -48, z: -3,  axis: 'z', half: 4, edge: 0 },                       // 0: hampi <-> krishna (Internal)
+  { x: -48, z: 35,  axis: 'z', half: 4, edge: 1 },                       // 1: krishna <-> pan supari (Internal)
+  { x: 32,  z: 57,  axis: 'x', half: 4, edge: 2 },                       // 2: pan supari <-> moorish (Internal Royal Arch)
+  { x: 60,  z: 8,   axis: 'z', half: 7, edge: 3, gate: 'bhima' },        // 3: moorish <-> vitthala (Bhima's Toll Gate!)
+  { x: 32,  z: -30, axis: 'x', half: 7, edge: 4, gate: 'talarigatta', face: 1 }, // 4: vitthala <-> soolai (Talarigatta Toll Gate!)
+  { x: -14, z: -30, axis: 'x', half: 4, edge: 5, face: 1 },              // 5: soolai <-> hampi (Internal)
+  { x: -16, z: 88,  axis: 'z', half: 2, edge: 6 },                       // 6: pan supari <-> kamalapura (the gatehouse)
+  { x: 64,  z: -55, axis: 'z', half: 3, edge: 7, ferry: true },          // 7: Vitthala jetty -> Anegundi
+  { x: 64,  z: -81, axis: 'z', half: 3, edge: 7, ferry: true, face: 1 }, // 8: Anegundi landing -> Vitthala
 ];
+/** The two districts a portal joins. */
+export const portalEnds = (p: Portal) => EDGES[p.edge]!;
+/** Where a crossing lands: past the portal on the far side, or for a ferry, past the jetty on the other bank. */
+export function landing(p: Portal, to: DistrictId): [number, number] {
+  const q = p.ferry ? PORTALS.find((o) => o.ferry && o !== p)! : p;
+  const spawn = DISTRICTS.find((d) => d.id === to)!.spawn;
+  const sign = Math.sign((q.axis === 'x' ? spawn[0] - q.x : spawn[1] - q.z) || 1) * (q.gate || q.ferry ? 5.6 : 1.6);
+  return q.axis === 'x' ? [q.x + sign, q.z] : [q.x, q.z + sign];
+}
+/** The portal on this side of the road from `from` to `to`. */
+export const portalTo = (from: DistrictId, to: DistrictId) => PORTALS.findIndex((p) => {
+  const [a, b] = portalEnds(p);
+  return ((a === from && b === to) || (a === to && b === from)) && (!p.ferry || (from === 'anegundi') === (p.z < RIVER_N));
+});
 
 /** Ground a closed portal's bar occupies: the whole 10-deep S-bend at a toll gate, a thin line across a city road. */
 export function closedRect(p: Portal): { x0: number; x1: number; z0: number; z1: number } {
@@ -86,6 +116,11 @@ export const BARRIERS: readonly Barrier[] = [
   // Bhima's Gateway Sunka Customs Rampart sealing Vitthala Bazaar from the south (z = 8, Portal 3 at x = 60, half 7 -> 53..67)
   { kind: 'wall', line: [32, 8, 53, 8] },
   { kind: 'wall', line: [67, 8, 94, 8] },
+  // The old southern city wall; Kamalapura lies beyond it, through the gatehouse (Portal 6, x -21..-11)
+  { kind: 'wall', line: [-94, SOUTH_WALL_Z, -21, SOUTH_WALL_Z] },
+  { kind: 'wall', line: [-11, SOUTH_WALL_Z, 94, SOUTH_WALL_Z] },
+  // Granite spur closing the north bank west of Anegundi, down into the river
+  { kind: 'rock', line: [32, WORLD.minZ, 32, -75] },
 ];
 
 /** Half the width of a ceremonial street. Drawn into the terrain and kept free of scatter. */
@@ -100,8 +135,12 @@ export const ROADS: readonly (readonly [number, number])[][] = [
   [[60, -30], [82, -30]],
   // Foreign Caravan Highway entering from the East pass right beside the Islamic / Moorish Quarter!
   [[60, 57], [94, 57]],
-  // Kamalapura southern caravan road
-  [[-16, 57], [-16, 83]],
+  // Kamalapura southern caravan road, through the gatehouse to the caravan yard
+  [[-16, 57], [-16, 116]],
+  [[-40, 108], [20, 108]],
+  // Anegundi: up from the landing to the citadel
+  [[64, -82], [64, -93]],
+  [[44, -93], [86, -93]],
   // Guild forecourt and the palace approach
   [[-48, -30], [-48, -40]],
   [[-56, 57], [-48, 57]],
@@ -172,8 +211,8 @@ export const PLACES: readonly Place[] = [
   { m: 'npc_italian', id: 'marco_aniello_ferraro', x: 51, z: -36 },
   { m: 'npc_persian', id: 'khwaja_mir_hasan', x: 54, z: -21.5, ry: Math.PI },
   { m: 'npc_broker', id: 'lim_wei_chen', variant: 'saraf', x: 72, z: -21.5, ry: Math.PI },
-  { m: 'npc_farmer', id: 'malla_coracle_ferryman', variant: 'ferryman', x: 64, z: -54 },
   { m: 'warhorse', x: 66, z: -41 },
+  { m: 'coracle_jetty', x: 64, z: -57 }, // Honna's coracles leave for Anegundi from here
   // Coracle floating on the Tungabhadra just north of Vitthala / Purandara Mandapa!
   { m: 'coracle', x: 65, z: -65 },
   // Talarigatta Gate (#24) — Sunka Toll Gate guarding the western entry to Vitthala International Bazaar!
@@ -195,9 +234,26 @@ export const PLACES: readonly Place[] = [
   { m: 'boulder_ridge', x: 17, z: -1, variant: 'a', ry: 0.8 },
   { m: 'boulder_ridge', x: 8, z: 26, variant: 'b', ry: 0.2 },
   { m: 'boulder_ridge', x: 23, z: 24, variant: 'a', ry: 1.1 },
-  // ---- FAR BANK ACROSS THE TUNGABHADRA: ANJANADRI (#52) & ANEGUNDI (#53) ----
+  // ---- FAR BANK ACROSS THE TUNGABHADRA: ANJANADRI (#52) ----
   { m: 'boulder_ridge', x: -32, z: -81, variant: 'b', ry: 0.2 },
-  { m: 'boulder_ridge', x: 57, z: -81, variant: 'c', ry: -0.35 },
+
+  // ---- 7. KAMALAPURA SOUTH SUBURB & CARAVAN YARD (S: x -94..94, z 88..124) ----
+  { m: 'kamalapura_arch', x: -16, z: SOUTH_WALL_Z },
+  { m: 'stall_spice', x: -30, z: 101, ry: Q },
+  { m: 'stall_textile', x: -2, z: 102, ry: -Q },
+  ...mandapasEW(118, Math.PI, [-34, 4]),
+  { m: 'npc_broker', id: 'ramaswamy_road_crier', variant: 'caravaneer', x: -21, z: 95, ry: Q },
+
+  // ---- 8. ANEGUNDI CITADEL & RIVER LANDING (N bank: x 32..94, z -116..-77) ----
+  { m: 'coracle_jetty', x: 64, z: -78.5, ry: Math.PI }, // the landing; the steps face the citadel
+  { m: 'npc_farmer', id: 'malla_coracle_ferryman', variant: 'ferryman', x: 58.5, z: -83 },
+  { m: 'anegundi_bastion', x: 80, z: -102 },
+  { m: 'stall_horse', x: 46, z: -99 },
+  { m: 'stall_gem', x: 76, z: -86 },
+  { m: 'boulder_ridge', x: 39, z: -84, variant: 'a', ry: 0.4 },
+  { m: 'boulder_ridge', x: 91, z: -112, variant: 'c', ry: -0.3 },
+  { m: 'boulder_ridge', x: 66, z: -112, variant: 'b', ry: 0.15 },
+  { m: 'boulder_ridge', x: 92, z: -84, variant: 'a', ry: 1.2 },
 
   // ---- ONE PRIME BAZAAR STAND PER DISTRICT: a roped-off pitch until the trader wins it. id = its district ----
   { m: 'player_stand', id: 'hampi_bazaar', x: -59, z: -7, ry: Q }, // where the pilgrims step off Hemakuta's stair
@@ -206,6 +262,8 @@ export const PLACES: readonly Place[] = [
   { m: 'player_stand', id: 'moorish_quarter', x: 68, z: 27 },      // on the road up to Bhima's gate
   { m: 'player_stand', id: 'vitthala_bazaar', x: 87, z: -28 },     // the head of the chariot street
   { m: 'player_stand', id: 'soolai_bazaar', x: -8, z: -39 },       // first thing on the gem row, coming from Hampi
+  { m: 'player_stand', id: 'kamalapura', x: -2, z: 93, ry: -Q },    // inside the gatehouse, where the caravans halt
+  { m: 'player_stand', id: 'anegundi', x: 52, z: -108 },            // in the citadel's shadow
 ];
 
 /** Buildings the trader can walk into, and the room behind each door. A home opens only to whoever rents it. */
@@ -257,7 +315,10 @@ export const MUSEUM_FLAGS: readonly MuseumFlag[] = [
   { label: 'Elephant Stables', x: -8, z: 44, y: 7.5 },
   { label: 'Kamalapura Tank', x: 7, z: 80, y: 1.5 },
   { label: 'Anjanadri Hill', x: -32, z: -81, y: 8 },
-  { label: 'Anegundi Citadel', x: 57, z: -81, y: 8 },
+  { label: 'Coracle Jetty', x: 64, z: -57, y: 4 },
+  { label: 'Anegundi Citadel', x: 80, z: -102, y: 9 },
+  { label: 'Kamalapura Gatehouse', x: -16, z: 88, y: 8 },
+  { label: 'Caravan Yard', x: -16, z: 108, y: 4 },
   { label: 'Islamic Quarter & Mosque', x: 76, z: 43, y: 7 },
   { label: 'Foreign Caravan Road', x: 88, z: 57, y: 4 },
   { label: 'Hiriya Canal', x: -74, z: 14, y: 1.5 },
@@ -268,4 +329,51 @@ const HILL = PLACES.find((p) => p.m === 'hemakuta_hill')!;
 export function groundY(x: number, z: number): number {
   const dx = x - HILL.x;
   return Math.abs(dx) > 6 || Math.abs(z - HILL.z) > 4.5 ? 0 : 2.4 * Math.min(1, (6 - dx) / 3.9);
+}
+
+export function distToSegment(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq === 0) return Math.hypot(px - x0, pz - z0);
+  const t = Math.max(0, Math.min(1, ((px - x0) * dx + (pz - z0) * dz) / lenSq));
+  return Math.hypot(px - (x0 + t * dx), pz - (z0 + t * dz));
+}
+
+export function onRoad(x: number, z: number): boolean {
+  return ROADS.some((poly) => poly.some(([x0, z0], i) => {
+    const next = poly[i + 1];
+    return next !== undefined && distToSegment(x, z, x0, z0, next[0], next[1]) <= ROAD_HALF;
+  }));
+}
+
+/** Hiriya Canal (#102): from the Tungabhadra through the Krishna paddies to the Royal Centre and Kamalapura Tank (#50) */
+const CANAL: readonly (readonly [number, number, number, number])[] = [[-89, -46, -76, 11], [-76, 11, -65, 41], [-65, 41, -49, 72], [-32, 72, 4, 80]];
+const CANAL_HALF = 1.6;
+
+export function onCanal(x: number, z: number): boolean {
+  return CANAL.some(([x0, z0, x1, z1]) => distToSegment(x, z, x0, z0, x1, z1) <= CANAL_HALF);
+}
+
+export function inTank(x: number, z: number): boolean {
+  const t = KAMALAPURA_TANK;
+  return x >= t.x0 && x <= t.x1 && z >= t.z0 && z <= t.z1;
+}
+
+/** Inside a sunken model's footprint (a stepped tank), where the terrain leaves a hole for the model's own floor */
+export function isUnderCutout(x: number, z: number): boolean {
+  return PLACES.some((p) => {
+    const meta = CATALOG[p.m];
+    return meta.below > 0 && Math.abs(x - p.x) < meta.w / 2 - 0.15 && Math.abs(z - p.z) < meta.d / 2 - 0.15;
+  });
+}
+
+/**
+ * Shallow water the trader wades through: Kamalapura Tank and the Hiriya Canal, but not where a road bridges the canal.
+ * Read per 1-unit terrain cell, so it matches the painted water exactly. The river stays out of bounds (see RIVER_Z).
+ */
+export function wadeAt(x: number, z: number): boolean {
+  const cx = Math.floor(x) + 0.5;
+  const cz = Math.floor(z) + 0.5;
+  return !isUnderCutout(cx, cz) && (inTank(cx, cz) || (onCanal(cx, cz) && !onRoad(cx, cz)));
 }

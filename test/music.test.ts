@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { AudioCue, parseAudioSettings } from '../src/engine/audio.ts';
 import { grandeurTier, layers, loopSeconds, Music, selectCue, STINGERS, themes, TRACK_LIST } from '../src/engine/music.ts';
 import type { Cue, Grandeur, MusicContext, Part, StingerId } from '../src/engine/music.ts';
-import { C, RING } from '../src/sim/data.ts';
+import { C, DISTRICT_IDS } from '../src/sim/data.ts';
 import { era } from '../src/sim/engine.ts';
 
 const day: MusicContext = { mode: 'play', district: 'hampi_bazaar', watches: 4, era: era(1), tier: 0, ending: null };
@@ -42,12 +42,12 @@ function fakeAudio() {
   return { ctx, starts, problems, proxy: proxy as unknown as BaseAudioContext, out: node() as AudioNode };
 }
 
-test('cues follow the trading ring; title, Royal Centre and the Council seat are imperial', () => {
-  assert.deepEqual(RING.map((district) => selectCue({ ...day, district, watches: 2, era: era(20) })),
-    ['market', 'canal', 'imperial', 'exchange', 'vitthala', 'salon']);
-  for (const district of RING) {
+test('cues follow the trading ring and the outer districts; title, Royal Centre and the Council seat are imperial', () => {
+  assert.deepEqual(DISTRICT_IDS.map((district) => selectCue({ ...day, district, watches: 2, era: era(C.eraIII - 1) })),
+    ['market', 'canal', 'imperial', 'exchange', 'vitthala', 'salon', 'market', 'canal']);
+  for (const district of DISTRICT_IDS) {
     for (const watches of [1, 0]) assert.equal(selectCue({ ...day, district, watches }), 'dusk');
-    assert.equal(selectCue({ ...day, district, era: era(21) }), 'dusk');
+    assert.equal(selectCue({ ...day, district, era: era(C.eraIII) }), 'dusk');
     assert.equal(selectCue({ ...day, district, mode: 'title', watches: 0, era: 3 }), 'imperial');
     assert.equal(selectCue({ ...day, district, watches: 0, ending: 'council' }), 'imperial');
     for (const ending of ['banished', 'chandragiri', 'vesuvius'] as const) {
@@ -198,4 +198,11 @@ test('audio settings survive a round trip and any corrupt value falls back to th
   const saved = { music: 1, sfx: 0, muted: true } as const;
   assert.deepEqual(parseAudioSettings(JSON.stringify(saved)), saved);
   assert.deepEqual(new AudioCue(saved).settings, saved);
+});
+
+test('gate cues are loud enough to hear over the score', () => {
+  const peak = (id: StingerId, voice: string) => Math.max(0, ...STINGERS[id].filter(([v]) => v === voice).map(([, , , , l]) => l));
+  for (const v of ['bheri', 'horn']) assert.ok(peak('gateCross', v) >= peak('stageUp', v), `gateCross ${v}`);
+  assert.ok(peak('gateCross', 'reed') > 0, 'gateCross carries a reed melody');
+  assert.ok(peak('barLift', 'horn') >= peak('stageUp', 'horn'), 'the guard\'s horn call');
 });
