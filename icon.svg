@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#2a1d18"/>
+  <circle cx="256" cy="256" r="214" fill="#3a271f" stroke="#c8923e" stroke-width="10"/>
+  <!-- Stepped Vijayanagara Gopuram silhouette -->
+  <polygon points="156,374 356,374 342,340 170,340" fill="#5b3c2c"/>
+  <polygon points="178,340 334,340 322,308 190,308" fill="#6b4734"/>
+  <polygon points="200,308 312,308 302,280 210,280" fill="#7c533c"/>
+  <rect x="226" y="254" width="60" height="26" rx="6" fill="#8d6045"/>
+  <!-- Balance Scale -->
+  <rect x="247" y="142" width="18" height="218" rx="6" fill="#e5b95c"/>
+  <rect x="196" y="352" width="120" height="18" rx="9" fill="#c8923e"/>
+  <circle cx="256" cy="134" r="18" fill="#f6dca0" stroke="#c8923e" stroke-width="6"/>
+  <!-- Crossbar -->
+  <rect x="128" y="160" width="256" height="14" rx="7" fill="#f0c86e"/>
+  <!-- Left pan -->
+  <line x1="156" y1="174" x2="128" y2="256" stroke="#e5b95c" stroke-width="6" stroke-linecap="round"/>
+  <line x1="156" y1="174" x2="184" y2="256" stroke="#e5b95c" stroke-width="6" stroke-linecap="round"/>
+  <path d="M116,256 Q156,294 196,256 Z" fill="#f6dca0" stroke="#c8923e" stroke-width="6"/>
+  <!-- Right pan -->
+  <line x1="356" y1="174" x2="328" y2="256" stroke="#e5b95c" stroke-width="6" stroke-linecap="round"/>
+  <line x1="356" y1="174" x2="384" y2="256" stroke="#e5b95c" stroke-width="6" stroke-linecap="round"/>
+  <path d="M316,256 Q356,294 396,256 Z" fill="#f6dca0" stroke="#c8923e" stroke-width="6"/>
+</svg>
