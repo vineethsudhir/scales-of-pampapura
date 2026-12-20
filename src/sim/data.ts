@@ -39,8 +39,15 @@ export type Tier = 1 | 2 | 3 | 4;
 /** The level that starts each city tier: scaffolds, coronation boom, golden metropolis, long dusk. Read it through cityTier(). */
 export const TIER_AT = [1, 5, 10, 18] as const;
 
+/** The places of interest, west to east and south to north. Their words live in ui/wonders.ts. */
+export const WONDER_IDS = [
+  'gopuram_virupaksha', 'hemakuta_hill', 'vitthala_temple', 'musical_hall', 'royal_palace', 'palace_pavilion', 'stone_chariot', 'lotus_mahal', 'elephant_stables',
+  'mahanavami_dibba', 'stepped_tank', 'aqueduct', 'nine_domed_mosque', 'moorish_watchtower', 'gateway_zigzag', 'anegundi_bastion', 'kamalapura_arch',
+] as const;
+export type WonderId = (typeof WONDER_IDS)[number];
+
 /** Things done once and remembered in SimState.seen, besides every district walked into. */
-export type Mark = DistrictId | 'hemakuta_hill' | 'guild_hall' | 'musical_hall' | 'deed' | 'helper' | 'import';
+export type Mark = DistrictId | WonderId | 'guild_hall' | 'deed' | 'helper' | 'import';
 export type Tally = 'worked' | 'bought' | 'sales' | 'worth' | 'maryada';
 /**
  * LEVELS[n - 1] is level n. It ends when ANY goal is met (and its choice, if it has one, is made),
@@ -266,6 +273,7 @@ export const SEASON: Record<SeasonId, SeasonDef> = {
 export const C = {
   days: 112, season: 28, eraII: 15, eraIII: 85, watches: 4,
   startCash: 60, startMaryada: 10,
+  storyCash: 300, storyFloor: 100, // Story Mode: the chronicler's purse, and what the Raya's stipend never lets it fall below
   workWage: 18,
   spread: 0.02, kappa: 0.22,
   horseFeed: 10, tea: 6, gemBulk: 10, tollFlat: 4, tollRate: 0.045,

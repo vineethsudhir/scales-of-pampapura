@@ -19,10 +19,15 @@
 }
 
 body {
-  font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Trebuchet MS', 'Segoe UI', system-ui, 'Noto Sans Kannada', 'Tunga', sans-serif;
   color: var(--ink);
   font-size: 14px;
 }
+
+/* Kannada, from the fonts every system already has: no download. Its vowel signs sit above and below the letter. */
+:lang(kn) { font-family: 'Noto Sans Kannada', 'Tunga', 'Nirmala UI', 'Kannada Sangam MN', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif; }
+:lang(kn), :lang(kn) * { letter-spacing: 0 !important; }
+:lang(kn) body { line-height: 1.4; }
 
 .ht-panel {
   pointer-events: auto;
@@ -376,9 +381,16 @@ summary { cursor: pointer; pointer-events: auto; }
 
 
 /* ---------- Title Screen over Live Museum Table ---------- */
+/* Two ways to play, side by side */
+.ht-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ht-modes .ht-btn { font-weight: 400; }
+.ht-modes b { font-size: 15px; }
+
 .ht-title-overlay {
   position: fixed;
   inset: 0;
+  gap: 12px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -480,6 +492,8 @@ summary { cursor: pointer; pointer-events: auto; }
   flex-direction: column;
   gap: 5px;
 }
+
+details.ht-box > div { margin-top: 6px; }
 
 /* ---------- Compact 480x480 embed & Mobile ---------- */
 @media (max-width: 540px) {

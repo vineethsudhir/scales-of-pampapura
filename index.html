@@ -23,36 +23,36 @@
         <canvas id="view"></canvas>
         <div id="ui"></div>
       </div>
-      <div id="handheld-deck" aria-label="Handheld controls">
+      <div id="handheld-deck" aria-label="Handheld controls" data-label="Handheld controls">
         <div class="hh-top-strip">
           <span class="hh-led"></span>
-          <span class="hh-brand">SCALES OF PAMPAPURA · 1509</span>
-          <button class="hh-mini-btn" data-hh="handheld-exit" title="Switch to Fullscreen">FULL</button>
+          <span class="hh-brand"><span data-t="SCALES OF PAMPAPURA">SCALES OF PAMPAPURA</span> · 1509</span>
+          <button class="hh-mini-btn" data-hh="handheld-exit" title="Switch to Fullscreen" data-label="Switch to Fullscreen" data-t="FULL">FULL</button>
         </div>
         <div class="hh-main-row">
           <div class="hh-dpad" id="hh-dpad">
-            <button class="hh-d hh-up" data-dir="up" aria-label="Up">▲</button>
-            <button class="hh-d hh-left" data-dir="left" aria-label="Left">◀</button>
+            <button class="hh-d hh-up" data-dir="up" aria-label="Up" data-label="Up">▲</button>
+            <button class="hh-d hh-left" data-dir="left" aria-label="Left" data-label="Left">◀</button>
             <div class="hh-d-center"></div>
-            <button class="hh-d hh-right" data-dir="right" aria-label="Right">▶</button>
-            <button class="hh-d hh-down" data-dir="down" aria-label="Down">▼</button>
+            <button class="hh-d hh-right" data-dir="right" aria-label="Right" data-label="Right">▶</button>
+            <button class="hh-d hh-down" data-dir="down" aria-label="Down" data-label="Down">▼</button>
           </div>
           <div class="hh-ab-group">
             <div class="hh-ab-wrap">
               <button class="hh-round hh-b" data-hh="b">B</button>
-              <span class="hh-ab-lbl">TRADE / BACK</span>
+              <span class="hh-ab-lbl" data-t="TRADE / BACK">TRADE / BACK</span>
             </div>
             <div class="hh-ab-wrap hh-a-lift">
               <button class="hh-round hh-a" data-hh="a">A</button>
-              <span class="hh-ab-lbl">ACT / INSPECT</span>
+              <span class="hh-ab-lbl" data-t="ACT / INSPECT">ACT / INSPECT</span>
             </div>
           </div>
         </div>
         <div class="hh-bottom-row">
-          <button class="hh-pill" data-hh="select">MAP</button>
-          <button class="hh-pill" data-hh="work">WORK</button>
-          <button class="hh-pill" data-hh="start">LEDGER</button>
-          <button class="hh-pill" data-hh="endday">SLEEP</button>
+          <button class="hh-pill" data-hh="select" data-t="MAP">MAP</button>
+          <button class="hh-pill" data-hh="work" data-t="WORK">WORK</button>
+          <button class="hh-pill" data-hh="start" data-t="LEDGER">LEDGER</button>
+          <button class="hh-pill" data-hh="endday" data-t="SLEEP">SLEEP</button>
         </div>
       </div>
     </div>

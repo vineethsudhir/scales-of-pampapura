@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { C, GOODS, RING } from '../src/sim/data.ts';
-import { createGame, dispatch, netWorth } from '../src/sim/engine.ts';
+import { banishRisk, catchFine, createGame, dispatch, netWorth } from '../src/sim/engine.ts';
 import type { SimState } from '../src/sim/engine.ts';
 
 const rich = (seed: number, p: Partial<SimState> = {}): SimState =>
@@ -37,13 +37,29 @@ test('borrow-and-return farms no reputation', () => {
   for (let i = 0; i < 5; i++) { dispatch(s, { t: 'borrow', amount: 100 }); dispatch(s, { t: 'repay' }); }
   assert.equal(s.maryada, 10);
 });
-test('ending 1: insolvent, night road, caught -> banished', () => {
-  const ends = Array.from({ length: 50 }, (_, i) => {
+test('ending 1: insolvent, night road, caught -> escalating fines and single-digit banishment', () => {
+  const runs = Array.from({ length: 300 }, (_, i) => {
     const s = Object.assign(createGame(i), { destitute: true, cash: 0 });
-    dispatch(s, { t: 'nightRun' });
-    return s.ending;
+    const ev = dispatch(s, { t: 'nightRun' });
+    return { caught: ev.some((e) => e.t === 'caught'), end: s.ending };
   });
-  assert.ok(ends.includes('banished') && ends.includes(null));
+  const caught = runs.filter((r) => r.caught).length;
+  const banished = runs.filter((r) => r.end === 'banished').length;
+  assert.ok(caught > 90 && caught < 180, `catch chance stays high: ${caught}/300`);
+  assert.ok(banished > 0 && banished < Math.ceil(caught * 0.12), `banishment stays single-digit: ${banished}/${caught}`);
+
+  // Night-road fines grow steeper with repeat offences, and short cash rarely ends the game outright
+  const f0 = catchFine(rich(1, { heat: 0 })), f2 = catchFine(rich(1, { heat: 2 })), f6 = catchFine(rich(1, { heat: 6 }));
+  assert.ok(f0 < f2 && f2 < f6, `fines escalate: ${f0} < ${f2} < ${f6}`);
+  assert.ok(banishRisk({ heat: 0 }) < 0.1 && banishRisk({ heat: 99 }) < 0.1 && banishRisk({ heat: 99 }, true) < 0.1);
+  let roadCaught = 0, roadBanished = 0;
+  for (let i = 0; i < 300; i++) {
+    const s = rich(i, { at: 'soolai_bazaar', cash: 0, heat: 2, cart: 0 });
+    const ev = dispatch(s, { t: 'travel', to: 'vitthala_bazaar', night: true });
+    if (ev.some((e) => e.t === 'caught')) { roadCaught++; if (s.ending === 'banished') roadBanished++; }
+  }
+  assert.ok(roadCaught > 100, `road catch rate stays high: ${roadCaught}/300`);
+  assert.ok(roadBanished > 0 && roadBanished / roadCaught < 0.1, `road banishment stays single-digit: ${roadBanished}/${roadCaught}`);
 });
 test('ending 2: the last day always ends in Chandragiri', () => {
   const s = rich(1);

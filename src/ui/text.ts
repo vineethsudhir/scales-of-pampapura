@@ -2,6 +2,7 @@ import { C, CHOICES, DEEDS, DISTRICT_IDS, FEATURE, GOOD, GOODS, HOMES, OPENS_AT,
 import type { ChoiceDef, ChoiceId, DeedDef, DeedId, DistrictId, DistrictLock, Feature, GoodId, HomeId, Path, Pricing, SeasonId, StandKind, Tally, Tier } from '../sim/data.ts';
 import { levelGoals, pathOf, seasonOf } from '../sim/engine.ts';
 import type { Ending, Goal, InsightId, SimState } from '../sim/engine.ts';
+import { onLang, overlay, t } from './i18n.ts';
 
 /**
  * House rule (Issue #3, "people hate reading"): no string here that reaches the screen unasked is longer than
@@ -15,20 +16,20 @@ export const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 export const gains = (g: { coin?: number; maryada?: number; heat?: number; watches?: number }) =>
   [g.watches && `${ICON.watch}${g.watches}`, g.coin && ICON.coin + signed(g.coin), g.maryada && ICON.maryada + signed(g.maryada), g.heat && ICON.heat + signed(g.heat)].filter(Boolean).join(' ');
 
-export const TIER_INFO: Record<Tier, { mark: string; name: string }> = {
+export let TIER_INFO: Record<Tier, { mark: string; name: string }> = {
   1: { mark: '🏛 I', name: 'Timber & Scaffolds' }, 2: { mark: '🏛 II', name: 'Coronation Boom' },
   3: { mark: '🏛 III', name: 'Golden Metropolis' }, 4: { mark: '🏛 IV', name: 'The Long Dusk' },
 };
 
 /** The HUD shows the icon; the ledger adds the note. */
-export const SEASON_INFO: Record<SeasonId, { icon: string; name: string; note: string }> = {
+export let SEASON_INFO: Record<SeasonId, { icon: string; name: string; note: string }> = {
   summer: { icon: '☀️', name: 'Summer', note: 'Coast ships crowd Vitthala: pepper sells high, imports come cheaper.' },
   monsoon: { icon: '🌧️', name: 'Monsoon', note: 'The river swells and the ferry costs double; betel lush, cloth and pepper tight.' },
   festival: { icon: '🪔', name: 'Mahanavami', note: 'The Royal Centre pays a fifth more, and every stand booms.' },
   harvest: { icon: '🌾', name: 'Harvest', note: 'Granaries full: betel and cloth cheap, and the river calm.' },
 };
 
-export const GOOD_INFO: Record<GoodId, { icon: string; name: string; note?: string }> = {
+export let GOOD_INFO: Record<GoodId, { icon: string; name: string; note?: string }> = {
   betel: { icon: '🍃', name: 'Betel', note: 'wilts overnight' },
   pepper: { icon: '⚫', name: 'Pepper' },
   textile: { icon: '🧵', name: 'Cloth' },
@@ -37,19 +38,23 @@ export const GOOD_INFO: Record<GoodId, { icon: string; name: string; note?: stri
   horse: { icon: '🐎', name: 'Warhorse', note: 'eats 🪙10 a day' },
 };
 
-export const DISTRICT_NAME: Record<DistrictId, string> = {
+export let DISTRICT_NAME: Record<DistrictId, string> = {
   hampi_bazaar: 'Hampi Bazaar', krishna_bazaar: 'Krishna Bazaar', pan_supari: 'Pan Supari & Royal Centre',
   moorish_quarter: 'Moorish Quarter', vitthala_bazaar: 'Vitthala Bazaar', soolai_bazaar: 'Soolai Bazaar',
   kamalapura: 'Kamalapura', anegundi: 'Anegundi Citadel',
 };
+export let SHORT_DISTRICT: Record<DistrictId, string> = {
+  hampi_bazaar: 'Hampi', krishna_bazaar: 'Krishna', pan_supari: 'Royal', moorish_quarter: 'Moorish',
+  vitthala_bazaar: 'Vitthala', soolai_bazaar: 'Soolai', kamalapura: 'Kamalapura', anegundi: 'Anegundi',
+};
 
 // ---------- the eight stands: who lets them out, and the prices a trader can set ----------
-export const STAND_NAME: Record<DistrictId, string> = {
+export let STAND_NAME: Record<DistrictId, string> = {
   hampi_bazaar: 'Hemakuta Garland Stand', krishna_bazaar: 'Canal Cloth Stand', pan_supari: 'Royal Betel Stand',
   moorish_quarter: 'Caravan Road Stand', vitthala_bazaar: 'Chariot Street Stand', soolai_bazaar: 'Gem Row Stand',
   kamalapura: 'Caravan Yard Stand', anegundi: 'Anegundi Citadel Stand',
 };
-export const STAND_KIND: Record<StandKind, { prompt: string; line: string }> = {
+export let STAND_KIND: Record<StandKind, { prompt: string; line: string }> = {
   rent: { prompt: '🧺 Stand to rent', line: 'Pilgrims come and go; the rent comes every night.' },
   tender: { prompt: '📜 Sealed tender', line: 'One sealed bid: the guild weighs your coin and your name.' },
   auction: { prompt: '🔨 Open auction', line: 'Bid aloud, and know when to walk away.' },
@@ -58,24 +63,24 @@ export const STAND_KIND: Record<StandKind, { prompt: string; line: string }> = {
 export const TENDER_RIVALS = ['Bellary Syndicate', 'Chetti Guild'] as const;
 export const AUCTION_RIVAL: Partial<Record<DistrictId, string>> = { moorish_quarter: 'Hormuz Factor', vitthala_bazaar: 'Goan Horse Cartel', anegundi: 'Goan Horse Cartel' };
 /** The two rival houses, one line each, said wherever they bid against the trader. */
-export const RIVAL_LINE: Record<string, string> = {
+export let RIVAL_LINE: Record<string, string> = {
   'Bellary Syndicate': 'Bellary: “Coin is loud, but our name is older.”',
   'Goan Horse Cartel': 'The Cartel: “Horses, harbours, stands: we buy whatever moves.”',
 };
 /** What the rival shouts with each of his bids, first to last. */
-export const CALLOUTS = ['A fair corner. I open!', 'My ship paid for bigger corners than this!', 'My last word, and my uncle will weep!'] as const;
-export const PRICING_INFO: Record<Pricing, { icon: string; name: string }> = {
+export let CALLOUTS: readonly string[] = ['A fair corner. I open!', 'My ship paid for bigger corners than this!', 'My last word, and my uncle will weep!'];
+export let PRICING_INFO: Record<Pricing, { icon: string; name: string }> = {
   volume: { icon: '⚡', name: 'Volume' }, fair: { icon: '⚖', name: 'Fair' }, luxury: { icon: '✨', name: 'Luxury' },
 };
 
-export const HOME_INFO: Record<HomeId, { name: string; line: string }> = {
+export let HOME_INFO: Record<HomeId, { name: string; line: string }> = {
   loft: { name: 'Pilgrims’ Loft', line: 'A mat, a lamp, and Virupaksha’s bells for a clock.' },
   canal: { name: 'Canal House', line: 'Cool walls by the water, and a chest with a lock.' },
   townhouse: { name: 'Gem Row Townhouse', line: 'Two floors, a carved door, and neighbours who bow first.' },
   haveli: { name: 'Royal Haveli', line: 'A courtyard, a swing, and the palace drums at dusk.' },
 };
 /** Heard at the Traveler's Table, one a day. */
-export const GOSSIP: readonly string[] = [
+export let GOSSIP: readonly string[] = [
   'A Persian swears this city is bigger than Rome. Nobody here has seen Rome.',
   'The elephants get breakfast before the ministers. They also complain less.',
   'Honna sold the same river fish twice before noon.',
@@ -85,7 +90,7 @@ export const GOSSIP: readonly string[] = [
   'A Nayaka lost his sandals at the temple and left with better ones.',
 ];
 
-export const EVENT_TEXT: Record<string, { rumour: string; happened: string }> = {
+export let EVENT_TEXT: Record<string, { rumour: string; happened: string }> = {
   monsoon_flood: { rumour: 'Heavy clouds over the Ghats: betel may run short.', happened: 'The Ghats flooded, and betel is dear everywhere!' },
   malabar_convoy: { rumour: 'A hundred bullocks of pepper are climbing the western road.', happened: 'The convoy is in: pepper is cheap in Hampi and Soolai!' },
   portuguese_galleon: { rumour: 'Sailors swear a horse ship just anchored off Bhatkal.', happened: 'Fresh warhorses landed: cheaper in Vitthala and the Moorish Quarter!' },
@@ -97,7 +102,7 @@ export const EVENT_TEXT: Record<string, { rumour: string; happened: string }> = 
   coromandel_cyclone: { rumour: 'Weavers fear a storm along the east coast.', happened: 'A cyclone sank the cloth ships: cloth is dear everywhere!' },
   flight_to_gems: { rumour: 'Nervous nobles are quietly buying stones.', happened: 'Nobles want wealth they can carry: gems are dear everywhere!' },
 };
-export const FALSE_RUMOUR = 'Yesterday’s whisper was only a whisper.';
+export let FALSE_RUMOUR = 'Yesterday’s whisper was only a whisper.';
 
 export interface NpcProfile {
   name: string;
@@ -107,7 +112,7 @@ export interface NpcProfile {
   services: readonly ('trade' | 'guild' | 'hundi' | 'seat' | 'voyage')[];
 }
 
-export const NPC_PROFILES: Record<string, NpcProfile> = {
+export let NPC_PROFILES: Record<string, NpcProfile> = {
   gauramma_settiti: {
     name: 'Akkamma Settiti', title: 'Elder of the Guild',
     greetings: ['Work a little, buy a little, and follow the golden arrow, child.', 'Coin you can borrow; Maryada you must grow, slowly, like areca.', 'Pay what you owe, and watch which doors stay open.'],
@@ -192,7 +197,7 @@ export const NPC_PROFILES: Record<string, NpcProfile> = {
 
 // ---------- the story: twenty levels, one headline and one sentence each ----------
 
-export const PATH_INFO: Record<Path, { icon: string; name: string; epilogue: string }> = {
+export let PATH_INFO: Record<Path, { icon: string; name: string; epilogue: string }> = {
   council: { icon: '👑', name: 'Court', epilogue: 'In the temple lists, a patron’s name is still read aloud.' },
   voyage: { icon: '⛵', name: 'Voyage', epilogue: 'Somewhere in Napoli, a ledger still misspells your name.' },
   shadow: { icon: '🌙', name: 'Shadow', epilogue: 'On the night road, they still tell stories about you.' },
@@ -207,7 +212,7 @@ export interface LevelText {
   task: string;
 }
 /** LEVEL_TEXT[n - 1] is level n. Acts begin at 1, 6, 13 and 18. */
-export const LEVEL_TEXT: readonly LevelText[] = [
+export let LEVEL_TEXT: readonly LevelText[] = [
   { title: 'First Coin', task: '⚒ Work a shift', beat: 'Dawn at Virupaksha: follow the golden arrow to your first honest coin.' },
   { title: 'First Sack', task: '⚫ Buy 2 pepper', beat: 'Akkamma nods: carry pepper south, where it sells dear.' },
   { title: 'The South Road', task: '▲ Sell for a profit', beat: 'The south bar lifts, and the whole road smells of profit.' },
@@ -264,7 +269,7 @@ export const levelBeat = (s: Pick<SimState, 'level' | 'choices'>) => {
   return typeof beat === 'string' ? beat : beat[pathOf(s)];
 };
 
-export const CHOICE_TEXT: Record<ChoiceId, { icon: string; label: string; echo: string }> = {
+export let CHOICE_TEXT: Record<ChoiceId, { icon: string; label: string; echo: string }> = {
   patron: { icon: '🪔', label: 'Patron’s Oath', echo: 'Your name is chalked beside the lamp.' },
   hustler: { icon: '🎲', label: 'Street Hustler', echo: 'The broker grins, and the guards notice.' },
   scribe: { icon: '🪶', label: 'Scribe’s Seal', echo: 'A palace clerk learns to spell your name.' },
@@ -280,8 +285,8 @@ export const CHOICE_TEXT: Record<ChoiceId, { icon: string; label: string; echo: 
 };
 export const choiceGains = (id: ChoiceId) => gains(CHOICES[id] as ChoiceDef);
 
-const GOAL_ICON: Record<Tally, string> = { worth: ICON.worth, maryada: ICON.maryada, worked: '', bought: '', sales: '' };
-const goalCount = (g: Goal) => (g.id in GOAL_ICON ? `${GOAL_ICON[g.id as Tally]}${Math.min(g.have, g.need)}/${g.need}` : '');
+const GOAL_ICON: Record<Tally | 'wonders', string> = { worth: ICON.worth, maryada: ICON.maryada, worked: '', bought: '', sales: '', wonders: '📖 ' };
+const goalCount = (g: Goal) => (g.id in GOAL_ICON ? `${GOAL_ICON[g.id as Tally | 'wonders']}${Math.min(g.have, g.need)}/${g.need}` : '');
 /** "💰98/140 · ★12/18": every counted way to finish this level. */
 export const goalText = (s: SimState) => levelGoals(s).map(goalCount).filter(Boolean).join(' · ');
 
@@ -290,17 +295,17 @@ export const LOCK_LEVEL: Record<DistrictLock, number> = {
   vitthala_locked: OPENS_AT.vitthala_bazaar, anegundi_locked: OPENS_AT.anegundi,
 };
 export const isLock = (reason: string): reason is DistrictLock => reason in LOCK_LEVEL;
-export const lockText = (lock: DistrictLock) => `🔒 Level ${LOCK_LEVEL[lock]}`;
-const FEATURE_CHIP: Partial<Record<Feature, string>> = { cart: '🛒 Carts', hire: '🤝 Helpers', stands: '🧺 Stands', contracts: '📜 Contracts', credit: '🏦 Loans', auctions: '🔨 Auctions' };
+export const lockText = (lock: DistrictLock) => t('🔒 Level {0}', LOCK_LEVEL[lock]);
+const FEATURE_CHIP = { cart: '🛒 Carts', hire: '🤝 Helpers', stands: '🧺 Stands', contracts: '📜 Contracts', credit: '🏦 Loans', auctions: '🔨 Auctions' } as const satisfies Partial<Record<Feature, string>>;
 /** What a new level brings, as chips on its card. Derived from the sim's own tables. */
 export const levelOpens = (level: number): string[] => level === 1 ? [] : [
   ...DISTRICT_IDS.filter((d) => OPENS_AT[d] === level).map((d) => `🔓 ${DISTRICT_NAME[d].split(' &')[0]}`),
   ...GOODS.filter((g) => GOOD[g].level === level).map((g) => `${GOOD_INFO[g].icon} ${GOOD_INFO[g].name}`),
-  ...(Object.keys(FEATURE_CHIP) as Feature[]).filter((f) => FEATURE[f] === level).map((f) => FEATURE_CHIP[f]!),
-  ...(HOMES.canal.level === level ? ['🏠 Homes'] : []),
+  ...(Object.keys(FEATURE_CHIP) as (keyof typeof FEATURE_CHIP)[]).filter((f) => FEATURE[f] === level).map((f) => t(FEATURE_CHIP[f])),
+  ...(HOMES.canal.level === level ? [t('🏠 Homes')] : []),
 ];
 
-export const ENDING_TEXT: Record<Ending, { badge: string; title: string; story: string; rich?: string; history: string }> = {
+export let ENDING_TEXT: Record<Ending, { badge: string; title: string; story: string; rich?: string; history: string }> = {
   banished: {
     badge: 'ENDING 1 OF 4 · RUIN', title: 'Beyond the Granite Walls',
     story: 'Kempanna drops the bar behind you, and no guild knows your name.',
@@ -322,6 +327,11 @@ export const ENDING_TEXT: Record<Ending, { badge: string; title: string; story: 
     story: 'Peddana sings your fair weights, and the Raya offers the eighth seat.',
     history: 'Krishnadevaraya’s Ashtadiggajas, the “eight elephants” of his court, were Telugu poets, Allasani Peddana among them. In the Amuktamalyada he urged kings to improve harbours and welcome foreign merchants.',
   },
+  chronicler: {
+    badge: 'STORY MODE · HERITAGE COMPLETE', title: 'Imperial Chronicler',
+    story: 'Seventeen places, one chronicle, and now the stones of Hampi speak through you.',
+    history: 'What you read came from inscriptions, excavations, and the travellers Conti, Razzak, Paes and Nuniz. The traders, prices and council are our invention. The stones are real: Hampi has been a World Heritage Site since 1986.',
+  },
 };
 
 /** The ending's one line of legacy: the house, the stands, the seasons lived through, and the road taken. */
@@ -331,7 +341,7 @@ export function legacyLine(s: SimState): string {
   return `🏠 ${HOME_INFO[s.home].name} · 🧺 ${Object.keys(s.stands).length} · ${seasons} · ${path.icon} ${path.name}`;
 }
 
-export const INSIGHT_TEXT: Record<InsightId, { title: string; lesson: string; modern: string }> = {
+export let INSIGHT_TEXT: Record<InsightId, { title: string; lesson: string; modern: string }> = {
   time_for_money: { title: 'Time for Money', lesson: 'A wage is certain, but a day has only four watches.', modern: 'salaries are steady; savings put to work can grow.' },
   employer_risk: { title: 'Employer’s Risk', lesson: 'Your worker is paid on slow days too, and you are not.', modern: 'payroll is owed whether or not customers come.' },
   spatial_arbitrage: { title: 'Spatial Arbitrage', lesson: 'The pepper did not change; the place did.', modern: 'supply chains earn by closing gaps between places.' },
@@ -347,13 +357,13 @@ export const INSIGHT_TEXT: Record<InsightId, { title: string; lesson: string; mo
   social_capital: { title: 'Social Capital', lesson: 'No coin opened the gem guild; kept promises did.', modern: 'a good credit record opens doors that cash cannot.' },
 };
 
-export const DEED_TEXT: Record<DeedId, string> = {
+export let DEED_TEXT: Record<DeedId, string> = {
   lamps: '🪔 Light a lamp', scribe: '🪶 Keep accounts', water: '💧 Pay a water-carrier', sluice: '🧮 Count tolls',
   errand: '📜 Run an errand', groom: '🐘 Groom elephants', translate: '🗣 Interpret', guide: '🚶 Guide pilgrims',
 };
 export const deedLabel = (id: DeedId) => `${DEED_TEXT[id]} · ${gains(DEEDS[id] as DeedDef)}`;
 
-export const REFUSAL_TEXT: Record<string, string> = {
+export let REFUSAL_TEXT: Record<string, string> = {
   ended: 'This tale is already told.',
   destitute: 'You have nothing left.',
   level_locked: 'Not yet.',
@@ -387,4 +397,18 @@ export const REFUSAL_TEXT: Record<string, string> = {
   nightRun: 'No daylight left.',
   seat: 'The court is not ready for you.',
   voyage: 'The ship is not ready for you.',
+  chronicle: 'Some places are still unread.',
 };
+
+// ---------- the same tables in Kannada ----------
+const EN = {
+  TIER_INFO, SEASON_INFO, GOOD_INFO, DISTRICT_NAME, SHORT_DISTRICT, STAND_NAME, STAND_KIND, RIVAL_LINE, CALLOUTS, PRICING_INFO, HOME_INFO, GOSSIP,
+  EVENT_TEXT, FALSE_RUMOUR, NPC_PROFILES, PATH_INFO, LEVEL_TEXT, CHOICE_TEXT, ENDING_TEXT, INSIGHT_TEXT, DEED_TEXT, REFUSAL_TEXT,
+};
+export type TextTables = typeof EN;
+onLang((kn) => {
+  ({
+    TIER_INFO, SEASON_INFO, GOOD_INFO, DISTRICT_NAME, SHORT_DISTRICT, STAND_NAME, STAND_KIND, RIVAL_LINE, CALLOUTS, PRICING_INFO, HOME_INFO, GOSSIP,
+    EVENT_TEXT, FALSE_RUMOUR, NPC_PROFILES, PATH_INFO, LEVEL_TEXT, CHOICE_TEXT, ENDING_TEXT, INSIGHT_TEXT, DEED_TEXT, REFUSAL_TEXT,
+  } = kn ? overlay(EN, kn) : EN);
+});

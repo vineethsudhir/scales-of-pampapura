@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { Mesh, Vector2 } from 'three';
 import { GOODS, HOME_LADDER, HOMES, TAVERN_AT, WAREHOUSE_AT } from '../src/sim/data.ts';
 import { createGame } from '../src/sim/engine.ts';
 import { NPC_PROFILES } from '../src/ui/text.ts';
@@ -18,6 +19,50 @@ const ROOMS: [string, () => Interior][] = [
 ];
 const body = (x: number, z: number) => ({ x, z, vx: 0, vz: 0, heading: 0 });
 const DT = 1 / 60;
+
+// Project the actual upward-facing triangles onto the floor. Testing each edge
+// normal also handles rotated inlays and lets adjacent tiles share an edge.
+function overlaps(a: Vector2[], b: Vector2[]) {
+  for (const triangle of [a, b]) for (const [i, p] of triangle.entries()) {
+    const edge = p.clone().sub(triangle[(i + 1) % 3]!);
+    const axis = new Vector2(-edge.y, edge.x).normalize();
+    const left = a.map(v => v.dot(axis)), right = b.map(v => v.dot(axis));
+    if (Math.min(Math.max(...left), Math.max(...right)) - Math.max(Math.min(...left), Math.min(...right)) < 1e-5) return false;
+  }
+  return true;
+}
+
+test('interiors: overlapping floor, rug and inlay faces have at least 0.025 clearance', () => {
+  for (const [name, make] of ROOMS) {
+    const faces: { y: number; points: Vector2[] }[] = [];
+    const shell = make().group.getObjectByName('shell')!;
+    for (const mesh of shell.children) {
+      if (!(mesh instanceof Mesh)) continue;
+      const pos = mesh.geometry.getAttribute('position'), normal = mesh.geometry.getAttribute('normal');
+      for (let i = 0; i < pos.count; i += 3) {
+        const y = pos.getY(i);
+        if (y > 0.2 || normal.getY(i) < 0.99999) continue;
+        const points = [i, i + 1, i + 2].map(j => new Vector2(pos.getX(j), pos.getZ(j)));
+        for (const face of faces) if (Math.abs(y - face.y) < 0.025 - 1e-5)
+          assert.ok(!overlaps(points, face.points), `${name}: overlapping faces at ${y} and ${face.y} near ${points[0]!.toArray()}`);
+        faces.push({ y, points });
+      }
+    }
+    assert.ok(faces.length > 4, `${name}: floor and decoration found`);
+  }
+});
+
+test('interiors: every room has framed daylight openings above the furniture', () => {
+  for (const [name, make] of ROOMS) {
+    const windows = make().group.children.filter(c => c.name === 'window');
+    assert.ok(windows.length, name);
+    if (name === 'home loft') assert.equal(windows.length, 1);
+    for (const w of windows) {
+      assert.ok(w.position.y > 1.3 && w.getObjectByName('window:glow') instanceof Mesh, name);
+      assert.ok(w.getObjectByName('window:solid') instanceof Mesh, name);
+    }
+  }
+});
 
 /** Every spot a trader can get to from the spawn, stepping in eight directions with the real movement code. */
 function flood(room: Interior) {
@@ -149,7 +194,7 @@ test('interiors: the warehouse shelves show what is in the chest, and only that'
   assert.equal(shown(room, 'textile'), 0);
 });
 
-test('interiors: trophies go up with stands and carts, and a better home is a bigger room', () => {
+test('interiors: trophies go up with stands and carts', () => {
   const s = createGame(1), room = buildInterior('home', 'canal');
   const trophies = () => room.group.children.filter((c) => c.name === 'trophy' && c.visible).length;
   room.update(0, s);
@@ -158,8 +203,41 @@ test('interiors: trophies go up with stands and carts, and a better home is a bi
   s.cart = 2;
   room.update(0, s);
   assert.equal(trophies(), 3);
-  const area = HOME_LADDER.map((h) => { const [a, b, c, d] = buildInterior('home', h).bounds; return (b - a) * (d - c); });
-  assert.deepEqual(area, [...area].sort((a, b) => a - b));
+});
+
+test('homes: upgrades add floor area and furnishings while preserving every station', () => {
+  let lastArea = 0, lastVertices = 0;
+  for (const h of HOME_LADDER) {
+    const room = buildInterior('home', h);
+    const [a, b, c, d] = room.bounds, area = (b - a) * (d - c);
+    if (h === 'loft') assert.ok(area < 45);
+    if (h === 'canal') assert.ok(area < 75);
+    assert.ok(area > lastArea, h);
+    lastArea = area;
+    // Only count the static shell, excluding windows, trophies and live cargo.
+    const shell = room.group.getObjectByName('shell:solid');
+    assert.ok(shell instanceof Mesh);
+    const vertices = shell.geometry.getAttribute('position').count;
+    assert.ok(vertices > lastVertices, h);
+    lastVertices = vertices;
+    assert.deepEqual(room.stations.map(s => [s.label, s.open]), [
+      ['Step outside', 'exit'], ['Charpoy · sleep', 'sleep'], ['Chest', { kind: 'chest' }], ['Ledger desk', { kind: 'home' }],
+    ]);
+  }
+});
+
+test('homes: the haveli pool blocks its centre but leaves a continuous path around the rim', () => {
+  const room = buildInterior('home', 'haveli');
+  assert.ok(room.group.getObjectByName('shell:water') instanceof Mesh);
+  const { spots } = flood(room);
+  assert.ok(!spots.some(([x, z]) => Math.abs(x) < 2 && Math.abs(z) < 1.5));
+  const p = body(-3, -2.5);
+  for (const [mx, mz, steps] of [[1, 0, 60], [0, 1, 50], [-1, 0, 60], [0, -1, 50]] as const) {
+    for (let i = 0; i < steps; i++) {
+      walkInside(room, p, mx, mz, 1 / 80);
+      assert.ok(Math.hypot(p.vx, p.vz) > 7.99, 'walk the full perimeter');
+    }
+  }
 });
 
 test('homes: the banner flies over the rented home and over no other', () => {

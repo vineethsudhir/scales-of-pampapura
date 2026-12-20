@@ -298,7 +298,7 @@ export const TRACK_LIST: readonly { id: Cue; title: string; raga: string; place:
 ];
 
 export function selectCue({ mode, district, watches, era, ending, pinnedCue }: MusicContext): Cue {
-  if (mode === 'title' || ending === 'council') return 'imperial';
+  if (mode === 'title' || ending === 'council' || ending === 'chronicler') return 'imperial';
   if (pinnedCue && Object.hasOwn(themes, pinnedCue)) return pinnedCue;
   if (watches <= 1 || era === 3) return 'dusk';
   if (district === 'pan_supari') return 'imperial';

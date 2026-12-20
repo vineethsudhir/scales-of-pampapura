@@ -3,6 +3,7 @@ import { copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
+import { leanThree } from './tools/leanThree.ts';
 
 function walkFiles(dir: string, root = dir): string[] {
   const out: string[] = [];
@@ -93,6 +94,6 @@ self.addEventListener('fetch', (event) => {
 
 export default defineConfig({
   base: './', // relative URLs: works on GitHub Pages subpaths, itch.io subfolders, and Electron file://
-  build: { target: 'es2022', assetsInlineLimit: 4096 },
-  plugins: [offlinePwaPlugin()],
+  build: { target: 'es2022', assetsInlineLimit: 4096, modulePreload: { polyfill: false } },
+  plugins: [leanThree(), offlinePwaPlugin()],
 });

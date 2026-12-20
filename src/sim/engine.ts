@@ -1,7 +1,9 @@
-import { C, CARTS, CHOICES, CROSSING, DEEDS, DISTRICT_IDS, EDGES, EVENTS, FEATURE, GOOD, GOODS, HOMES, LEVELS, MULT, OPENS_AT, PRICING, RING, SEASON, SEASONS, STANDS, TAVERN_AT, TIER_AT, WAREHOUSE_AT, WORKER } from './data.ts';
-import type { ChoiceDef, ChoiceId, Crossing, DeedDef, DeedId, DistrictId, DistrictLock, Feature, Footfall, GoodId, HomeId, Mark, Path, Pricing, SeasonId, Tally, Tier, WorkerId } from './data.ts';
+import { C, CARTS, CHOICES, CROSSING, DEEDS, DISTRICT_IDS, EDGES, EVENTS, FEATURE, GOOD, GOODS, HOMES, LEVELS, MULT, OPENS_AT, PRICING, RING, SEASON, SEASONS, STANDS, TAVERN_AT, TIER_AT, WAREHOUSE_AT, WONDER_IDS, WORKER } from './data.ts';
+import type { ChoiceDef, ChoiceId, Crossing, DeedDef, DeedId, DistrictId, DistrictLock, Feature, Footfall, GoodId, HomeId, Mark, Path, Pricing, SeasonId, Tally, Tier, WonderId, WorkerId } from './data.ts';
 
-export type Ending = 'banished' | 'chandragiri' | 'vesuvius' | 'council';
+export type Ending = 'banished' | 'chandragiri' | 'vesuvius' | 'council' | 'chronicler';
+/** story: the same city without the risk. See isStory(). */
+export type GameMode = 'game' | 'story';
 export type InsightId =
   | 'time_for_money' | 'employer_risk'
   | 'spatial_arbitrage' | 'liquidity_vs_solvency' | 'leverage_spiral' | 'comparative_advantage'
@@ -18,7 +20,7 @@ export interface Tip { good: GoodId; at: DistrictId; price: number }
 
 /** Plain JSON. No classes, no functions, no Dates: save === JSON.stringify(state). */
 export interface SimState {
-  version: 7; rng: number; day: number; watches: number; at: DistrictId;
+  version: 7; mode: GameMode; rng: number; day: number; watches: number; at: DistrictId;
   /** 1 to 20: the one number that opens districts, panels, goods and story. */
   level: number;
   /** one story choice per crossroads, oldest first */
@@ -60,7 +62,7 @@ export type Command =
   | { t: 'travel'; to: DistrictId; night?: boolean }
   | { t: 'work' }
   | { t: 'choose'; id: ChoiceId }
-  | { t: 'visit'; id: Extract<Mark, 'hemakuta_hill' | 'guild_hall' | 'musical_hall'> }
+  | { t: 'visit'; id: WonderId | 'guild_hall' }
   | { t: 'deed'; id: DeedId }
   | { t: 'hire' | 'fire'; worker: WorkerId }
   | { t: 'borrow'; amount: number }
@@ -72,7 +74,7 @@ export type Command =
   | { t: 'stash' | 'unstash'; good: GoodId; qty: number }
   | { t: 'tea' }
   | { t: 'repay' | 'upgradeCart' | 'endow' | 'acceptContract' | 'deliverContract' | 'endDay' }
-  | { t: 'porter' | 'nightRun' | 'acceptSeat' | 'acceptVoyage' };
+  | { t: 'porter' | 'nightRun' | 'acceptSeat' | 'acceptVoyage' | 'sealChronicle' };
 
 export type SimEvent =
   | { t: 'refused'; reason: string }
@@ -80,6 +82,7 @@ export type SimEvent =
   | { t: 'hired' | 'fired'; worker: WorkerId }
   | { t: 'deed'; id: DeedId; coin: number; maryada: number }
   | { t: 'chose'; id: ChoiceId }
+  | { t: 'found'; id: WonderId }
   | { t: 'levelUp'; level: number }
   | { t: 'traded'; side: 'buy' | 'sell'; good: GoodId; qty: number; total: number; profit: number }
   | { t: 'moved'; to: DistrictId; toll: number } | { t: 'caught'; fine: number }
@@ -89,7 +92,7 @@ export type SimEvent =
   | { t: 'home'; id: HomeId; coin: number }
   | { t: 'stashed'; good: GoodId; qty: number; to: 'chest' | 'cart' }
   | { t: 'tip'; tip: Tip }
-  | { t: 'dayEnded'; costs: number; spoiled: Partial<Record<GoodId, number>>; payroll: WorkerReport[]; stands: StandReport[]; walkout: boolean }
+  | { t: 'dayEnded'; costs: number; spoiled: Partial<Record<GoodId, number>>; payroll: WorkerReport[]; stands: StandReport[]; walkout: boolean; stipend: number }
   | { t: 'defaulted' } | { t: 'destitute' }
   | { t: 'news'; event: string; happened: boolean } | { t: 'rumour'; event: string }
   | { t: 'insight'; id: InsightId } | { t: 'ending'; id: Ending } | { t: 'ok'; what: string };
@@ -107,11 +110,11 @@ const perGood = <T>(f: (g: GoodId) => T) => Object.fromEntries(GOODS.map((g) => 
 const ix = (d: DistrictId) => DISTRICT_IDS.indexOf(d);
 const clampM = (v: number) => Math.max(0, Math.min(100, v));
 
-export function createGame(seed: number): SimState {
+export function createGame(seed: number, mode: GameMode = 'game'): SimState {
   const s: SimState = {
-    version: 7, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
+    version: 7, mode, rng: seed >>> 0, day: 1, watches: C.watches, at: 'hampi_bazaar',
     level: 1, choices: [], seen: ['hampi_bazaar'], workedCount: 0, boughtCount: 0, soldCount: 0, deeds: [],
-    cash: C.startCash, maryada: C.startMaryada, heat: 0, cart: 0, gifts: 0, defaults: 0,
+    cash: mode === 'story' ? C.storyCash : C.startCash, maryada: C.startMaryada, heat: 0, cart: 0, gifts: 0, defaults: 0,
     destitute: false, traded: false,
     workers: [], stands: {}, bids: [], auction: null,
     home: 'loft', chest: perGood(() => 0), tip: null,
@@ -125,6 +128,17 @@ export function createGame(seed: number): SimState {
 }
 
 // ---------- read model (pure; UI calls these) ----------
+/** A trader's level, and the mode when it matters. */
+type Standing = Pick<SimState, 'level'> & { mode?: GameMode };
+/**
+ * Story Mode in full: every district and the map are open, roads cost neither coin nor daylight, each place of
+ * interest found tells the next level of the story, and the Raya's stipend keeps the purse from ever running dry.
+ * Prices, goods, stands, choices and endings are the same as in Game Mode.
+ */
+export const isStory = (s: { mode?: GameMode }) => s.mode === 'story';
+/** How many of the places of interest have been visited. */
+export const wondersSeen = (s: Pick<SimState, 'seen'>) => WONDER_IDS.filter((id) => s.seen.includes(id)).length;
+export const chronicleReady = (s: Pick<SimState, 'seen' | 'mode'>) => isStory(s) && wondersSeen(s) === WONDER_IDS.length;
 export const era = (day: number) => (day < C.eraII ? 1 : day < C.eraIII ? 2 : 3);
 /** How far the city has grown. A level comes by merit or by the calendar (LEVELS.byDay), so the city grows with both. */
 export const cityTier = (s: Pick<SimState, 'level'>) => TIER_AT.filter((level) => s.level >= level).length as Tier;
@@ -182,18 +196,18 @@ export const crossing = (a: DistrictId, b: DistrictId): Crossing | null => CROSS
 export const isGated = (a: DistrictId, b: DistrictId) => crossing(a, b) === 'toll';
 const LOCK_AT: Record<number, DistrictLock> = { 3: 'krishna_locked', 5: 'city_locked', 7: 'kamalapura_locked', 10: 'vitthala_locked', 11: 'anegundi_locked' };
 /** The only place that decides which districts are open. null = open. Sim, world, map and HUD all read it. */
-export const districtBlock = (s: Pick<SimState, 'level'>, d: DistrictId): DistrictLock | null =>
-  s.level >= OPENS_AT[d] ? null : LOCK_AT[OPENS_AT[d]]!;
+export const districtBlock = (s: Standing, d: DistrictId): DistrictLock | null =>
+  isStory(s) || s.level >= OPENS_AT[d] ? null : LOCK_AT[OPENS_AT[d]]!;
 /** Road e (an index into EDGES) has its bar down while either end is closed. */
-export const portalBlock = (s: Pick<SimState, 'level'>, e: number): DistrictLock | null =>
+export const portalBlock = (s: Standing, e: number): DistrictLock | null =>
   districtBlock(s, EDGES[e]![0]) ?? districtBlock(s, EDGES[e]![1]);
-export const tollDue = (s: SimState) => Math.ceil(C.tollFlat + cargoValue(s) * C.tollRate * (1 - s.maryada / 250));
+export const tollDue = (s: SimState) => isStory(s) ? 0 : Math.ceil(C.tollFlat + cargoValue(s) * C.tollRate * (1 - s.maryada / 250));
 /** Honna's fare over the Tungabhadra: by the load, double when the monsoon swells the river, less in the calm harvest. */
-export const ferryFare = (s: SimState) => Math.ceil((C.ferryFlat + cargoValue(s) * C.ferryRate) * SEASON[seasonOf(s.day)].ferry);
+export const ferryFare = (s: SimState) => isStory(s) ? 0 : Math.ceil((C.ferryFlat + cargoValue(s) * C.ferryRate) * SEASON[seasonOf(s.day)].ferry);
 /** What a trader here must keep back to leave again: the toll out of Vitthala, the fare back from Anegundi. */
 const exitFee = (s: SimState) => (s.at === 'vitthala_bazaar' ? tollDue(s) : s.at === 'anegundi' ? ferryFare(s) : 0);
 /** The only place that decides which panels and buttons are open. */
-export const featureUnlocked = (s: Pick<SimState, 'level'>, f: Feature) => s.level >= FEATURE[f];
+export const featureUnlocked = (s: Standing, f: Feature) => s.level >= FEATURE[f] || (f === 'map' && isStory(s));
 
 export const levelChoices = (level: number) =>
   (Object.keys(CHOICES) as ChoiceId[]).filter((id) => CHOICES[id].level === level);
@@ -202,9 +216,10 @@ export function openChoices(s: Pick<SimState, 'level' | 'choices'>): ChoiceId[] 
   const ids = levelChoices(s.level);
   return ids.some((id) => s.choices.includes(id)) ? [] : ids;
 }
-export interface Goal { id: Tally | Mark; have: number; need: number }
+export interface Goal { id: Tally | Mark | 'wonders'; have: number; need: number }
 /** What would finish this level, the main way first. Empty when only a choice or the calendar can. */
 export function levelGoals(s: SimState): Goal[] {
+  if (isStory(s)) return s.level < TIER_AT[3] ? [{ id: 'wonders', need: s.level, have: wondersSeen(s) }] : [];
   const have: Record<Tally, number> = { worth: netWorth(s), worked: s.workedCount, bought: s.boughtCount, sales: s.soldCount, maryada: s.maryada };
   return LEVELS[s.level - 1]!.any.map(([id, need = 1]) => ({ id, need, have: id in have ? have[id as Tally] : s.seen.includes(id as Mark) ? 1 : 0 }));
 }
@@ -217,6 +232,12 @@ export function pathOf(s: Pick<SimState, 'choices'>): Path {
 /** Chance of being caught on the night road. The smuggler's map shows a quieter way. */
 export const nightRisk = (s: Pick<SimState, 'heat' | 'choices'>) =>
   Math.min(0.8, (s.choices.includes('nightmap') ? C.nightMap : C.nightBase) + C.nightHeat * s.heat);
+/** Single-digit chance of banishment once caught: 3%–9% on the night road, 5%–9% when smuggling destitute. */
+export const banishRisk = (s: Pick<SimState, 'heat'>, desperate = false) =>
+  Math.min(0.09, (desperate ? 0.05 : 0.03) + 0.01 * s.heat);
+/** Fine when caught on the night road: grows steeper with every repeat offence (heat). */
+export const catchFine = (s: SimState) =>
+  Math.max(Math.round(60 * (1 + 0.5 * s.heat)), Math.ceil(cargoValue(s) * (0.5 + 0.15 * s.heat)));
 /** What a glance at the stall should say: held at a profit, or well below what the city pays on average. */
 export function tradeTag(s: SimState, g: GoodId): 'buy' | 'sell' | null {
   if (s.inv[g] > 0 && sellPrice(s, g) - s.avgCost[g] >= 0.5) return 'sell';
@@ -232,8 +253,8 @@ export function maxBuy(s: SimState, g: GoodId): number {
 }
 const ROUTES = new Map<string, ReturnType<typeof walk>>();
 /** Hops to an open district, walking only through open ones; `first` is the next district on the way. */
-export function route(s: Pick<SimState, 'level' | 'at'>, to: DistrictId): { first: DistrictId; hops: number } | null {
-  const key = `${s.at}:${s.level}`;
+export function route(s: Standing & Pick<SimState, 'at'>, to: DistrictId): { first: DistrictId; hops: number } | null {
+  const key = `${s.at}:${isStory(s) ? 'all' : s.level}`;
   let w = ROUTES.get(key);
   if (!w) ROUTES.set(key, (w = walk(s.at, (d) => !districtBlock(s, d))));
   return to !== s.at && w.via.has(to) ? { first: w.via.get(to)!, hops: w.hops.get(to)! } : null;
@@ -344,7 +365,7 @@ export function bestPrice(s: SimState): Tip {
 
 // ---------- the eight bazaar stands ----------
 export const standLevel = (d: DistrictId) => FEATURE[STANDS[d].kind === 'auction' ? 'auctions' : 'stands'];
-export const standOpen = (s: Pick<SimState, 'level'>, d: DistrictId) => s.level >= standLevel(d) && !districtBlock(s, d);
+export const standOpen = (s: Standing, d: DistrictId) => s.level >= standLevel(d) && !districtBlock(s, d);
 /** What handing it back returns: the whole deposit, or half a charter's price. An overbid is never paid back. */
 export function standValue(s: Pick<SimState, 'stands'>, d: DistrictId): number {
   const own = s.stands[d];
@@ -420,6 +441,7 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
       break;
     }
     case 'visit':
+      if (c.id !== 'guild_hall' && !s.seen.includes(c.id)) out.push({ t: 'found', id: c.id });
       mark(s, c.id);
       break;
     case 'choose': {
@@ -580,10 +602,11 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
       const lock = districtBlock(s, c.to);
       if (lock) return no(lock);
       if (edgeOf(s.at, c.to) < 0) return no('not_adjacent');
-      if (s.watches < 1) return no('no_watches');
+      const free = isStory(s);
+      if (!free && s.watches < 1) return no('no_watches');
       let toll = 0;
       const via = crossing(s.at, c.to);
-      if (via) { // the toll gate or Honna's coracle; by night, the Smuggler Cove
+      if (via && !free) { // the toll gate or Honna's coracle; by night, the Smuggler Cove
         if (c.night) {
           if (roll(s) < nightRisk(s)) { caught(s, out); if (s.ending) return out; } else s.heat++;
         } else {
@@ -592,7 +615,8 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
           s.cash -= toll;
         }
       }
-      s.watches--; s.at = c.to; s.auction = null; mark(s, c.to);
+      if (!free) s.watches--;
+      s.at = c.to; s.auction = null; mark(s, c.to);
       out.push({ t: 'moved', to: c.to, toll });
       break;
     }
@@ -640,14 +664,21 @@ export function dispatch(s: SimState, c: Command): SimEvent[] {
       if (!s.destitute || s.watches < 1) return no('porter');
       s.cash += C.porterWage; s.watches = 0; out.push({ t: 'ok', what: 'porter' });
       break;
-    case 'nightRun':
+    case 'nightRun': {
       if (!s.destitute || s.watches < 1) return no('nightRun');
       s.watches = 0;
-      if (roll(s) < Math.min(0.8, 0.45 + 0.12 * s.heat)) finish(s, 'banished', out);
-      else { s.heat += 2; s.cash += C.nightPay; s.destitute = false; out.push({ t: 'ok', what: 'nightRun' }); }
+      if (roll(s) < Math.min(0.8, 0.45 + 0.12 * s.heat)) {
+        const ban = banishRisk(s, true);
+        const fine = Math.min(s.cash, Math.round(30 * (1 + 0.5 * s.heat)));
+        s.cash -= fine; s.maryada = clampM(s.maryada - 20); s.heat += 2;
+        out.push({ t: 'caught', fine });
+        if (roll(s) < ban) finish(s, 'banished', out);
+      } else { s.heat += 2; s.cash += C.nightPay; s.destitute = false; out.push({ t: 'ok', what: 'nightRun' }); }
       break;
+    }
     case 'acceptSeat': if (!seatOpen(s)) return no('seat'); finish(s, 'council', out); break;
     case 'acceptVoyage': if (!voyageOpen(s)) return no('voyage'); finish(s, 'vesuvius', out); break;
+    case 'sealChronicle': if (!chronicleReady(s)) return no('chronicle'); finish(s, 'chronicler', out); break;
     case 'endDay': endDay(s, out); break;
   }
   if (!s.ending) advance(s, out);
@@ -685,11 +716,14 @@ function settleLoan(s: SimState, out: SimEvent[]) {
   out.push({ t: 'ok', what: 'repaid' });
 }
 function caught(s: SimState, out: SimEvent[]) {
-  const fine = Math.max(60, Math.ceil(cargoValue(s) * 0.5));
+  const fine = catchFine(s), ban = banishRisk(s);
   for (const g of GOODS) s.inv[g] = 0;
   s.maryada = clampM(s.maryada - 20); s.heat += 2;
   out.push({ t: 'caught', fine });
-  if (s.cash < fine) finish(s, 'banished', out); else s.cash -= fine;
+  if (s.cash < fine) liquidate(s, fine, out);
+  s.cash = Math.max(0, s.cash - fine);
+  if (roll(s) < ban) { finish(s, 'banished', out); return; }
+  if (s.cash === 0 && !s.destitute) { s.destitute = true; out.push({ t: 'destitute' }); }
 }
 /** Cart goods go first, then the chest, the home, the stands and last the cart itself. */
 function liquidate(s: SimState, need: number, out: SimEvent[]) {
@@ -742,6 +776,13 @@ function endDay(s: SimState, out: SimEvent[]) {
     stands.push({ at, take, dues, net });
     if (kind === 'rent' || net < 0) learn(s, 'fixed_overhead', out);
   }
+  // Story Mode: the Raya's stipend covers tonight's wages, rent and any loan falling due, and leaves a little over
+  let stipend = 0;
+  if (isStory(s)) {
+    const due = C.storyFloor + dailyCost(s) + payrollCost(s) + (s.loan && s.day >= s.loan.dueDay ? s.loan.owed : 0);
+    stipend = Math.max(0, due - s.cash);
+    s.cash += stipend;
+  }
   // A slow day with no reserve for tomorrow's wages + rent: workers quit and Maryada drops!
   const slowDay = payroll.some((p) => p.net < 0);
   if (slowDay) learn(s, 'employer_risk', out);
@@ -764,7 +805,7 @@ function endDay(s: SimState, out: SimEvent[]) {
     if (GOOD[g].spoil) for (let k = 0; k < s.inv[g]; k++) if (roll(s) < GOOD[g].spoil) lost++;
     if (lost) { s.inv[g] -= lost; spoiled[g] = lost; learn(s, 'carrying_cost', out); }
   }
-  out.push({ t: 'dayEnded', costs, spoiled, payroll, stands, walkout });
+  out.push({ t: 'dayEnded', costs, spoiled, payroll, stands, walkout, stipend });
 
   // 4 reputation & loan
   if (goodwill) gain(s, goodwill, out);
@@ -784,14 +825,14 @@ function endDay(s: SimState, out: SimEvent[]) {
     }
   }
   if (s.cash < 0) { liquidate(s, 0, out); if (s.cash < 0) { s.cash = 0; s.destitute = true; } }
-  if (s.contract && s.day >= s.contract.byDay) { s.contract = null; s.maryada = clampM(s.maryada - 8); }
+  if (s.contract && s.day >= s.contract.byDay) { s.contract = null; if (!isStory(s)) s.maryada = clampM(s.maryada - 8); }
   if (s.destitute && s.cash + cargoValue(s) >= C.recoverAt) s.destitute = false;
   if (s.destitute) {
     for (const worker of s.workers.splice(0)) out.push({ t: 'fired', worker });
     s.stands = {};
     out.push({ t: 'destitute' });
   }
-  if (s.day >= C.days) return finish(s, 'chandragiri', out);
+  if (s.day >= C.days) return finish(s, chronicleReady(s) ? 'chronicler' : 'chandragiri', out);
 
   s.day++; s.watches = C.watches; s.traded = false; s.deeds = []; s.bids = []; s.auction = null; s.tip = null;
   if (s.heat > 0 && s.day % 3 === 0) s.heat--;

@@ -227,7 +227,8 @@ export class PlayerController {
       const [a, b] = portalEnds(p);
       if (a !== currentDistrict && b !== currentDistrict) continue;
       const dist = Math.hypot(this.x - p.x, this.z - p.z);
-      if (dist <= (p.gate && closed ? 8 : 6.2) && (!best || dist < best.dist)) {
+      // <=: at a closed gatehouse the guard answers, not the monument he stands in
+      if (dist <= (p.gate && closed ? 8 : 6.2) && (!best || dist <= best.dist)) {
         best = {
           kind: 'gate',
           label: p.gate ? `${p.gate.charAt(0).toUpperCase() + p.gate.slice(1)} Toll Gate` : p.ferry ? 'Coracle Ferry' : 'City Road',

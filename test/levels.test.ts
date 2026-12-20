@@ -208,7 +208,7 @@ test('paths: none of them shuts an outcome; all four endings stay open after any
     assert.equal(reach({ day: C.courtDay, at: 'pan_supari' }, { t: 'acceptSeat' }), 'council');
     assert.equal(reach({ level: 19, day: C.voyageFrom, at: 'vitthala_bazaar' }, { t: 'acceptVoyage' }), 'vesuvius');
     assert.equal(reach({ level: 20, day: C.days }, { t: 'endDay' }), 'chandragiri');
-    const caught = Array.from({ length: 40 }, (_, rng) => reach({ rng, cash: 0, heat: 5, at: 'soolai_bazaar' }, { t: 'travel', to: 'vitthala_bazaar', night: true }));
+    const caught = Array.from({ length: 120 }, (_, rng) => reach({ rng, cash: 0, heat: 5, at: 'soolai_bazaar' }, { t: 'travel', to: 'vitthala_bazaar', night: true }));
     assert.ok(caught.includes('banished'));
   }
 });

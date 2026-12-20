@@ -184,7 +184,7 @@ export const PLACES: readonly Place[] = [
   { m: 'royal_palace', x: -70, z: 70 },
   { m: 'palace_pavilion', x: -87, z: 71 },
   { m: 'stepped_tank', x: -32, z: 72 },
-  { m: 'aqueduct', x: -43, z: 72 },
+  { m: 'aqueduct', x: -43.5, z: 72 }, // clear of the tank, so that whoever stands between them reads the nearer one
   { m: 'stall_betel', x: -3, z: 66, ry: Math.PI },
   { m: 'npc_royal_guard', id: 'pattanaswami_timmanna', x: -22, z: 62.5 },
   { m: 'npc_scholar_poet', id: 'allasani_peddana', x: -10, z: 62.5 },

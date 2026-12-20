@@ -5,9 +5,9 @@ import { buildModel } from './models/index.ts';
 import { PAL } from './models/palette.ts';
 import type { ModelId } from './models/types.ts';
 import { FEATURE, OPENS_AT } from './sim/data.ts';
-import type { DistrictId, HomeId } from './sim/data.ts';
-import { createGame, crossing, dispatch, districtBlock, era, featureUnlocked, levelChoices, netWorth, openChoices, portalBlock } from './sim/engine.ts';
-import type { Command, SimEvent, SimState } from './sim/engine.ts';
+import type { DistrictId, HomeId, WonderId } from './sim/data.ts';
+import { createGame, crossing, dispatch, districtBlock, era, featureUnlocked, levelChoices, netWorth, openChoices, portalBlock, wondersSeen } from './sim/engine.ts';
+import type { Command, GameMode, SimEvent, SimState } from './sim/engine.ts';
 import { AudioCue, parseAudioSettings } from './engine/audio.ts';
 import type { AudioBus } from './engine/audio.ts';
 import { grandeurTier } from './engine/music.ts';
@@ -24,6 +24,8 @@ import type { Interior } from './world/interiors.ts';
 import { ASSIST_MODES, districtAt, guidePulseDuration, nextTap, parseAssistMode, showMoveGuide, stallPanel } from './world/guide.ts';
 import type { AssistMode } from './world/guide.ts';
 import { buildWorld } from './world/world.ts';
+import { parseLang, setLang, t, tx } from './ui/i18n.ts';
+import type { Lang } from './ui/i18n.ts';
 import { ENDING_TEXT } from './ui/text.ts';
 import { GameUI } from './ui/ui.ts';
 import type { ActivePanel } from './ui/ui.ts';
@@ -32,6 +34,7 @@ import { WONDER_IDS } from './ui/wonders.ts';
 const SAVE_KEY = 'hampi.save.v7';
 const AUDIO_KEY = 'hampi.audio.v1'; // its own key: starting or ending a run never resets volumes
 const ASSIST_KEY = 'hampi.assist.v1';
+const LANG_KEY = 'hampi.lang.v1';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const uiRoot = document.querySelector<HTMLDivElement>('#ui')!;
@@ -141,6 +144,7 @@ function runGallery(initialId: ModelId | null, initialVariant?: string) {
 }
 
 async function runGame(mapOnly: boolean) {
+  setLang(parseLang(await webPlatform.load(LANG_KEY))); // before anything is drawn
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   let pixelCap = Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(pixelCap);
@@ -167,6 +171,7 @@ async function runGame(mapOnly: boolean) {
       const parsed = JSON.parse(rawSave) as { seed?: number; state?: SimState };
       if (parsed.state?.version === 7 && !parsed.state.ending) {
         savedState = parsed.state;
+        savedState.mode ??= 'game'; // saved before there was a Story Mode
         if (!urlSeed && parsed.seed) currentSeed = parsed.seed;
       }
     } catch {
@@ -258,7 +263,7 @@ async function runGame(mapOnly: boolean) {
         const big = levelChoices(e.level).length || [...Object.values(OPENS_AT), ...Object.values(FEATURE), 18, 19, 20].includes(e.level);
         big ? audio.stinger('stageUp') : audio.insight();
       }
-      else if (e.t === 'ending') audio.stinger(e.id === 'council' || e.id === 'vesuvius' ? 'endingGood' : 'endingBad');
+      else if (e.t === 'ending') audio.stinger(e.id === 'council' || e.id === 'vesuvius' || e.id === 'chronicler' ? 'endingGood' : 'endingBad');
     }
   };
 
@@ -285,7 +290,7 @@ async function runGame(mapOnly: boolean) {
 
   const openGate = (portalEvent: PortalEvent, fromMap?: boolean) => {
     audio.gate();
-    ui.recordWonder('gateway_zigzag');
+    if (portalEvent.portal.gate) runCommand({ t: 'visit', id: 'gateway_zigzag' });
     ui.setPanel({ kind: 'gate', portalEvent, fromMap }, state);
   };
 
@@ -315,9 +320,7 @@ async function runGame(mapOnly: boolean) {
       ui.setPanel({ kind: 'npc', npcId: near.place?.id ?? 'gauramma_settiti' }, state);
     } else if (near.kind === 'wonder' && near.wonderId && near.place) {
       audio.insight();
-      ui.recordWonder(near.wonderId);
-      const id = near.wonderId;
-      if (id === 'hemakuta_hill' || id === 'musical_hall') runCommand({ t: 'visit', id }); // a level card waits until the panel below closes
+      runCommand({ t: 'visit', id: near.wonderId as WonderId }); // a level card waits until the panel below closes
       const meta = CATALOG[near.place.m];
       cam.focusMonument(near.place.x, near.place.z, meta.h);
       ui.setPanel({ kind: 'wonder', wonderId: near.wonderId }, state);
@@ -331,11 +334,11 @@ async function runGame(mapOnly: boolean) {
   };
 
   const ui = new GameUI(uiRoot, {
-    onStartNew(seed: number) {
+    onStartNew(seed: number, mode: GameMode) {
       audio.bell();
       leaveRoom();
       currentSeed = seed;
-      state = createGame(seed);
+      state = createGame(seed, mode);
       player.teleportToDistrict(state.at);
       ui.setSeed(seed);
       ui.resetSessionMeta();
@@ -420,6 +423,11 @@ async function runGame(mapOnly: boolean) {
       syncShell(ui.panel);
       return assistMode;
     },
+    onLang(next: Lang) {
+      audio.click();
+      void webPlatform.save(LANG_KEY, next);
+      relabel();
+    },
     onPinMusic(cue: Cue | null) {
       pinnedCue = cue;
       ui.pinnedCue = cue;
@@ -430,7 +438,7 @@ async function runGame(mapOnly: boolean) {
       const endId = state.ending ?? 'chandragiri';
       const title = ENDING_TEXT[endId].title;
       const url = `${location.origin}${location.pathname}?seed=${currentSeed}`;
-      const text = `Scales of Pampapura · Day ${state.day} · ${title} · ${netWorth(state)} panam · Maryada ${state.maryada} · ${ui.getDiscoveredWonderCount()}/${WONDER_IDS.length} Wonders. Beat my market (Seed #${currentSeed}):`;
+      const text = t('Scales of Pampapura · Day {0} · {1} · {2} panam · Maryada {3} · {4} Wonders. Beat my market (Seed #{5}):', state.day, title, netWorth(state), state.maryada, `${wondersSeen(state)}/${WONDER_IDS.length}`, currentSeed);
       return webPlatform.share({ text, url });
     },
     onPanelChanged(panel: ActivePanel) {
@@ -505,7 +513,7 @@ async function runGame(mapOnly: boolean) {
   if (mapOnly) {
     updateOverviewCamera(true);
     cam.setMode('map');
-    uiRoot.innerHTML = `<div class="ht-panel" style="position:fixed;top:10px;left:10px;padding:8px 12px;pointer-events:auto;"><b>Hampi Valley Model (?view=map)</b> <a class="ht-btn" style="margin-left:8px;text-decoration:none;" href="./">Play Game</a></div>`;
+    uiRoot.innerHTML = `<div class="ht-panel" style="position:fixed;top:10px;left:10px;padding:8px 12px;pointer-events:auto;"><b>${t('Hampi Valley Model')}</b> <a class="ht-btn" style="margin-left:8px;text-decoration:none;" href="./">${t('Play Game')}</a></div>`;
   } else {
     cam.setMode('title');
     ui.setPanel({ kind: 'title', hasSave: Boolean(savedState), seed: currentSeed }, state);
@@ -573,10 +581,18 @@ async function runGame(mapOnly: boolean) {
   const flagNodes = MUSEUM_FLAGS.map((f) => {
     const el = document.createElement('div');
     el.className = 'ht-flag';
-    el.innerHTML = `<span>${f.label}</span>`;
+    el.append(document.createElement('span'));
     flagsLayer.appendChild(el);
     return { f, el };
   });
+  /** The words outside the panels: page title, handheld deck, museum flags. */
+  const relabel = () => {
+    document.title = t('Scales of Pampapura');
+    for (const el of document.querySelectorAll<HTMLElement>('[data-t]')) el.textContent = tx(el.dataset.t!);
+    for (const el of document.querySelectorAll<HTMLElement>('[data-label]')) { const v = tx(el.dataset.label!); el.ariaLabel = v; if (el.hasAttribute('title')) el.title = v; }
+    for (const { f, el } of flagNodes) el.firstElementChild!.textContent = tx(f.label);
+  };
+  relabel();
   const tmpProj = new THREE.Vector3();
 
   // Adaptive quality monitor

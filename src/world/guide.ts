@@ -1,7 +1,7 @@
-import { C, CARTS, GOOD } from '../sim/data.ts';
+import { C, CARTS, GOOD, WONDER_IDS } from '../sim/data.ts';
 import type { DistrictId } from '../sim/data.ts';
-import { buyBlock, buyPrice, ferryFare, openChoices, route, tollDue, tradeGoal, tradeTag, visibleGoods, voyageReady } from '../sim/engine.ts';
-import type { SimState } from '../sim/engine.ts';
+import { buyBlock, buyPrice, distance, ferryFare, isStory, openChoices, route, tollDue, tradeGoal, tradeTag, visibleGoods, voyageReady } from '../sim/engine.ts';
+import type { GameMode, SimState } from '../sim/engine.ts';
 import { blockedAt } from '../engine/player.ts';
 import { CATALOG } from '../models/catalog.ts';
 import { DISTRICTS, PLACES, PORTALS, portalTo, WORLD } from './layout.ts';
@@ -12,13 +12,22 @@ const SPOT: Partial<Record<number, string>> = {
   1: 'stall_spice', 2: 'stall_spice', 6: 'hemakuta_hill', 7: 'mahanavami_dibba', 11: 'stall_porcelain', 20: 'ramaswamy_road_crier',
 };
 const find = (key: string) => PLACES.find((p) => (p.id ?? p.m) === key)!;
-export const districtAt = (x: number, z: number): DistrictId =>
-  DISTRICTS.find((d) => Math.abs(x - d.x) <= d.w / 2 && Math.abs(z - d.z) <= d.d / 2)!.id;
+/** undefined in the gaps between districts */
+const groundAt = (x: number, z: number) => DISTRICTS.find((d) => Math.abs(x - d.x) <= d.w / 2 && Math.abs(z - d.z) <= d.d / 2)?.id;
+export const districtAt = (x: number, z: number): DistrictId => groundAt(x, z)!;
 const stalls = (d: DistrictId) => PLACES.filter((p) => p.m.startsWith('stall_') && districtAt(p.x, p.z) === d);
+
+/** Story Mode's arrow: the nearest place of interest not yet visited. The zigzag gates are met on the way to others. */
+function nextWonder(s: SimState): { at: DistrictId; place: Place } | null {
+  const left = PLACES.filter((p) => p.m !== 'gateway_zigzag' && (WONDER_IDS as readonly string[]).includes(p.m) && !(s.seen as string[]).includes(p.m))
+    .map((place) => ({ at: districtAt(place.x, place.z), place }));
+  return left.reduce<(typeof left)[number] | null>((a, b) => (!a || distance(s.at, b.at) < distance(s.at, a.at) ? b : a), null);
+}
 
 /** The place this level is about, anywhere in the city. null while a choice waits or the day is spent. */
 export function guideGoal(s: SimState): { at: DistrictId; place: Place } | null {
   if (s.ending || s.destitute || openChoices(s).length) return null;
+  if (isStory(s)) return nextWonder(s);
   let key = SPOT[s.level];
   if (s.level === 9 && !s.seen.includes('soolai_bazaar')) key = 'stall_gem';
   if (s.level === 12) key = s.cash < buyPrice(s, 'porcelain', 'vitthala_bazaar') ? 'musical_hall' : 'stall_porcelain';
@@ -63,7 +72,7 @@ function stepsTo(goal: { x: number; z: number; place: Place | null }): Int16Arra
   const queue: number[] = [];
   for (let c = 0; c < W * H; c++) {
     const { x, z } = mid(c);
-    if (solid[c] || Math.hypot(x - goal.x, z - goal.z) > reach || (goal.place && districtAt(x, z) !== districtAt(goal.x, goal.z))) continue;
+    if (solid[c] || Math.hypot(x - goal.x, z - goal.z) > reach || (goal.place && groundAt(x, z) !== groundAt(goal.x, goal.z))) continue;
     steps[c] = 0;
     queue.push(c);
   }
@@ -111,15 +120,15 @@ const UNLOCK_LEVELS = new Set([1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 18, 19, 20]);
 export const isUnlockLevel = (level: number): boolean => UNLOCK_LEVELS.has(level);
 export const guidePulseDuration = (level: number): number => (isUnlockLevel(level) ? 0 : level <= 9 ? 5.5 : 3.5);
 /** Whether the 3D golden movement arrow should be visible right now under the chosen assistance level. */
-export function showMoveGuide(s: Pick<SimState, 'level'>, mode: AssistMode, pulseLeft = 0): boolean {
-  if (mode === 'full') return true;
+export function showMoveGuide(s: Pick<SimState, 'level'> & { mode?: GameMode }, mode: AssistMode, pulseLeft = 0): boolean {
+  if (mode === 'full' || (mode === 'adaptive' && isStory(s))) return true;
   if (mode === 'minimal' || mode === 'off') return false;
   return isUnlockLevel(s.level) || pulseLeft > 0;
 }
 
 /** The one HUD button that should glow. null: nothing to press here, follow the arrow. */
 export function nextTap(s: SimState, mode: AssistMode = 'full', pulseLeft = 0): 'work' | 'trade' | 'sleep' | null {
-  if (openChoices(s).length || mode === 'off' || mode === 'minimal') return null;
+  if (isStory(s) || openChoices(s).length || mode === 'off' || mode === 'minimal') return null;
   if (mode === 'adaptive' && !isUnlockLevel(s.level) && pulseLeft <= 0) return null;
   if (s.level === 1) return 'work';
   const toll = s.at === 'vitthala_bazaar' ? tollDue(s) : s.at === 'anegundi' ? ferryFare(s) : 0;
@@ -133,4 +142,4 @@ export function nextTap(s: SimState, mode: AssistMode = 'full', pulseLeft = 0): 
   return goal?.at === s.at && goal.place.m.startsWith('stall_') ? 'work' : null;
 }
 /** On Level 1 the first stall gives work; every other day stalls trade. */
-export const stallPanel = (s: SimState) => (s.level === 1 ? 'work' : 'trade');
+export const stallPanel = (s: SimState) => (s.level === 1 && !isStory(s) ? 'work' : 'trade');

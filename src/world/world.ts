@@ -131,7 +131,8 @@ export function buildWorld(): WorldScene {
       animatedProps.push({ kind: 'coracle', obj: g, baseY: -0.22, phase: 0.4 });
     } else if (p.m === 'warhorse') {
       animatedProps.push({ kind: 'horse', obj: g, baseY: 0, phase: 1.7 });
-    } else if (p.m === 'coracle_jetty' || p.m === 'anegundi_bastion') {
+    }
+    if (p.m === 'coracle_jetty' || p.m === 'anegundi_bastion') {
       const part = g.getObjectByName(p.m === 'coracle_jetty' ? 'boat' : 'banner');
       if (part) animatedProps.push({ kind: p.m === 'coracle_jetty' ? 'boat' : 'banner', obj: part, baseY: part.position.y, phase: idx * 0.8 });
       if (p.m === 'coracle_jetty') { // the way over the river
