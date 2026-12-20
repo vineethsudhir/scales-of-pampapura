@@ -550,7 +550,7 @@ export class GameUI {
       <div class="ht-title-overlay">
         <div class="ht-panel ht-title-banner">
           <h1>${t('SCALES OF PAMPAPURA')}</h1>
-          <div class="ht-sub" style="margin-top:4px;">${t('A trader’s life in old Hampi, 1505.')}</div>
+          <div class="ht-sub" style="margin-top:4px;">${t('You are a young trader at the height of the Vijayanagara Empire. Open new trades and build your wealth.')}</div>
         </div>
         <div class="ht-panel ht-title-card">
           <div class="ht-row ht-center">

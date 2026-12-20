@@ -13,7 +13,7 @@ const ui = {
   // title
   'Scales of Pampapura': 'ಪಂಪಾಪುರದ ತಕ್ಕಡಿ',
   'SCALES OF PAMPAPURA': 'ಪಂಪಾಪುರದ ತಕ್ಕಡಿ',
-  'A trader’s life in old Hampi, 1505.': '1505ರ ಹಳೆ ಹಂಪಿಯಲ್ಲಿ ಒಬ್ಬ ವ್ಯಾಪಾರಿಯ ಬದುಕು.',
+  'You are a young trader at the height of the Vijayanagara Empire. Open new trades and build your wealth.': 'ವಿಜಯನಗರ ಸಾಮ್ರಾಜ್ಯದ ವೈಭವದ ಕಾಲದ ಯುವ ವ್ಯಾಪಾರಿ ನೀವು. ಹೊಸ ವ್ಯಾಪಾರಗಳನ್ನು ಬೆಳೆಸಿ ಸಂಪತ್ತು ಗಳಿಸಿ.',
   'Continue': 'ಮುಂದುವರಿಸಿ',
   'New Game': 'ಹೊಸ ಆಟ',
   'Game Mode': 'ವ್ಯಾಪಾರದ ಆಟ',
