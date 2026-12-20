@@ -503,7 +503,7 @@ test('lean three.js: only answers the #ifdefs of features that are off, and src/
   for (const f of all('src').filter((f) => f.endsWith('.ts'))) {
     const src = read(f);
     for (const [, m] of src.matchAll(/THREE\.(\w+Material)\b/g)) assert.ok(['MeshStandardMaterial', 'MeshBasicMaterial'].includes(m!), `${f}: ${m}`);
-    assert.doesNotMatch(src, /THREE\.(Sprite|Points|Line\w*|SkinnedMesh|BatchedMesh|\w*Texture|PMREMGenerator)\b|\b(normalMap|bumpMap|envMap|aoMap|lightMap|emissiveMap|roughnessMap|metalnessMap|displacementMap|alphaHash|morphAttributes)\b|\.environment\b/, f);
+    assert.doesNotMatch(src, /THREE\.(Sprite|Points|Line\w*|SkinnedMesh|BatchedMesh|\w*Texture|PMREMGenerator)\b|\b(normalMap|bumpMap|envMap|aoMap|lightMap|emissiveMap|roughnessMap|metalnessMap|displacementMap|alphaHash|alphaMap|alphaTest|alphaToCoverage|dithering|gradientMap|ior|matcap|premultipliedAlpha|reversedDepthBuffer|morphAttributes)\b|\.environment\b/, f);
     if (/new THREE\.PointLight/.test(src)) assert.doesNotMatch(src, /(?:lamp|point\w*|glow)\.castShadow = true/i, f);
   }
 });

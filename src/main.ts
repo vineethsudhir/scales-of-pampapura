@@ -456,6 +456,15 @@ async function runGame(mapOnly: boolean) {
   ui.audio = audio.settings;
   ui.assist = assistMode;
 
+  const panelLocked = () =>
+    ui.panel.kind === 'title' || ui.panel.kind === 'ending' || ui.panel.kind === 'destitute'
+    || (ui.panel.kind === 'story' && openChoices(state).length > 0);
+  const togglePanel = (kind: 'trade' | 'map' | 'ledger' | 'codex' | 'work' | 'story') => {
+    if (panelLocked()) return;
+    audio.click();
+    ui.setPanel(ui.panel.kind === kind ? { kind: 'none' } : { kind }, state);
+  };
+
   const input = new InputController(canvas, handheldDeck, {
     onInteract() {
       if (ui.panel.kind === 'none') inspectNearby();
@@ -466,38 +475,24 @@ async function runGame(mapOnly: boolean) {
         audio.click();
         if (inside) exitInterior();
         else ui.setPanel({ kind: 'trade' }, state);
-      } else if (ui.panel.kind !== 'title' && ui.panel.kind !== 'ending' && ui.panel.kind !== 'destitute') {
+      } else if (!panelLocked()) {
         if (ui.panel.kind === 'gate' && !ui.panel.fromMap) {
           player.pushBackFromPortal(ui.panel.portalEvent.portal, state.at);
         }
         ui.dismiss();
       }
     },
-    onMap() {
-      if (ui.panel.kind === 'title' || ui.panel.kind === 'ending' || ui.panel.kind === 'destitute') return;
-      audio.click();
-      ui.setPanel(ui.panel.kind === 'map' ? { kind: 'none' } : { kind: 'map' }, state);
-    },
-    onLedger() {
-      if (ui.panel.kind === 'title' || ui.panel.kind === 'ending' || ui.panel.kind === 'destitute') return;
-      audio.click();
-      ui.setPanel(ui.panel.kind === 'ledger' ? { kind: 'none' } : { kind: 'ledger' }, state);
-    },
-    onWonders() {
-      if (ui.panel.kind === 'title' || ui.panel.kind === 'ending' || ui.panel.kind === 'destitute') return;
-      audio.click();
-      ui.setPanel(ui.panel.kind === 'codex' ? { kind: 'none' } : { kind: 'codex' }, state);
-    },
-    onWork() {
-      if (ui.panel.kind === 'title' || ui.panel.kind === 'ending' || ui.panel.kind === 'destitute') return;
-      audio.click();
-      ui.setPanel(ui.panel.kind === 'work' ? { kind: 'none' } : { kind: 'work' }, state);
-    },
+    onTrade: () => togglePanel('trade'),
+    onMap: () => togglePanel('map'),
+    onLedger: () => togglePanel('ledger'),
+    onWonders: () => togglePanel('codex'),
+    onWork: () => togglePanel('work'),
+    onStory: () => togglePanel('story'),
     onEndDay() {
       if (ui.panel.kind === 'none') runCommand({ t: 'endDay' });
     },
     onBack() {
-      if (ui.panel.kind !== 'none' && ui.panel.kind !== 'title' && ui.panel.kind !== 'ending' && ui.panel.kind !== 'destitute') {
+      if (ui.panel.kind !== 'none' && !panelLocked()) {
         if (ui.panel.kind === 'gate' && !ui.panel.fromMap) {
           player.pushBackFromPortal(ui.panel.portalEvent.portal, state.at);
         }
@@ -508,6 +503,7 @@ async function runGame(mapOnly: boolean) {
       }
     },
     onToggleHandheld: toggleHandheld,
+    onMenuKey: (k, shift, repeat) => ui.handleMenuKey(k, shift, repeat),
   });
 
   if (mapOnly) {

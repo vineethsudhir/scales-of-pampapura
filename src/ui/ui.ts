@@ -252,6 +252,7 @@ export class GameUI {
   pinnedCue: Cue | null = null;
   private lastNearby: NearbyInteractable | null = null;
   private lastState: SimState | null = null;
+  private lastPanelKind: ActivePanel['kind'] | null = null;
   private lastSeed = 1509;
   private shareFeedback = '';
   /** the fair-price pledge that goes in with the next sealed bid */
@@ -386,7 +387,79 @@ export class GameUI {
     }
   }
 
+  private panelScope(): HTMLElement | null {
+    return this.panel.kind === 'none' || typeof this.root.querySelectorAll !== 'function'
+      ? null : this.root.querySelector<HTMLElement>('.ht-modal,.ht-map-overlay,.ht-title-overlay,.ht-dialogue');
+  }
+
+  private focusables(scope: HTMLElement | null): HTMLElement[] {
+    return scope ? [...scope.querySelectorAll<HTMLElement>('button:not(:disabled),summary,a[href],input:not(:disabled)')]
+      .filter((el) => el.tagName === 'SUMMARY' || !el.closest('details:not([open])')) : [];
+  }
+
+  private focusKey(el: Element | null): string | null {
+    if (!el || !('dataset' in el) || !this.root.contains?.(el)) return null;
+    const h = el as HTMLElement;
+    return h.id ? `#${h.id}` : h.dataset.act ? Object.entries(h.dataset).map(([k, v]) => `[data-${k}="${v}"]`).join('') : null;
+  }
+
+  private syncFocus(prevKind: ActivePanel['kind'] | null, prevKey: string | null, prevIdx: number) {
+    if (typeof this.root.querySelectorAll !== 'function') return;
+    if (this.panel.kind === 'none') {
+      const a = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+      if (a && this.root.contains?.(a)) a.blur?.();
+      return;
+    }
+    const scope = this.panelScope(), list = this.focusables(scope);
+    if (!scope || !list.length) return;
+    if (prevKind === this.panel.kind) {
+      const hit = prevKey ? scope.querySelector<HTMLElement>(prevKey) : null;
+      if (hit && !hit.hasAttribute('disabled')) return hit.focus();
+      if (prevIdx >= 0) return list[Math.min(prevIdx, list.length - 1)]!.focus();
+    }
+    (scope.querySelector<HTMLElement>('.ht-glow:not(:disabled)') ?? scope.querySelector<HTMLElement>('.ht-btn-primary:not(:disabled)') ?? scope.querySelector<HTMLElement>('.ht-btn-gold:not(:disabled),.ht-btn-good:not(:disabled)') ?? list.find((e) => e.dataset.act !== 'close') ?? list[0]!).focus();
+  }
+
+  /** Keyboard-only navigation inside any open panel: Arrows/WASD (2D spatial), Tab trap, and E to activate. */
+  handleMenuKey(key: string, shift = false, repeat = false): boolean {
+    if (this.panel.kind === 'none') return false;
+    const di = ['arrowleft', 'a', 'arrowright', 'd', 'arrowup', 'w', 'arrowdown', 's'].indexOf(key);
+    if (di >= 0 && this.panel.kind === 'story' && this.lastState && !openChoices(this.lastState).length) return false;
+    const scope = this.panelScope(), list = this.focusables(scope);
+    if (!scope || !list.length) return false;
+    const cur = (typeof document !== 'undefined' ? document.activeElement : null) as HTMLElement | null;
+    const idx = cur ? list.indexOf(cur) : -1;
+    const go = (el: HTMLElement) => { el.focus(); el.scrollIntoView?.({ block: 'nearest' }); };
+    if (key === 'tab') { go(list[idx < 0 ? (shift ? list.length - 1 : 0) : (idx + (shift ? -1 : 1) + list.length) % list.length]!); return true; }
+    if (key === 'e') { if (!repeat) { const el = idx >= 0 ? cur! : list[0]!; if (el.tagName !== 'INPUT') el.click(); } return true; }
+    if (di < 0) return false;
+    if (idx < 0) { go(list[0]!); return true; }
+    const dx = di < 2 ? -1 : di < 4 ? 1 : 0, dy = di < 4 ? 0 : di < 6 ? -1 : 1;
+    const r = cur!.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let best: HTMLElement | null = null, bestScore = Infinity;
+    for (const el of list) {
+      if (el === cur) continue;
+      const b = el.getBoundingClientRect(), vx = b.left + b.width / 2 - cx, vy = b.top + b.height / 2 - cy;
+      const p = vx * dx + vy * dy;
+      if (p <= 4) continue;
+      const sc = p + Math.abs(vx * dy - vy * dx) * 2.6;
+      if (sc < bestScore) { bestScore = sc; best = el; }
+    }
+    if (!best && dy && scope.scrollHeight > scope.clientHeight + 2) {
+      const top = scope.scrollTop;
+      scope.scrollBy?.(0, dy * 96);
+      if (scope.scrollTop !== top) return true;
+    }
+    go(best ?? list[(idx + (dx + dy > 0 ? 1 : -1) + list.length) % list.length]!);
+    return true;
+  }
+
   render(state: SimState, nearby: NearbyInteractable | null) {
+    const prevKind = this.lastPanelKind;
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const prevKey = this.focusKey(active);
+    const prevIdx = active ? this.focusables(this.panelScope()).indexOf(active as HTMLElement) : -1;
+    this.lastPanelKind = this.panel.kind;
     this.lastState = state;
     this.lastNearby = nearby;
     const parts: string[] = [];
@@ -394,6 +467,7 @@ export class GameUI {
     if (this.panel.kind === 'title') {
       parts.push(this.renderTitle(this.panel.hasSave, this.panel.seed));
       this.root.innerHTML = parts.join('');
+      this.syncFocus(prevKind, prevKey, prevIdx);
       return;
     }
 
@@ -460,6 +534,7 @@ export class GameUI {
     }
 
     this.root.innerHTML = coins(parts.join(''));
+    this.syncFocus(prevKind, prevKey, prevIdx);
   }
 
   /** Says the other language in its own script, so whoever needs it can find it. */
@@ -537,8 +612,8 @@ export class GameUI {
               ${this.goalStrip(state)}
               ${nearby ? `<button class="ht-prompt" data-act="interact">[E] ${esc(this.promptText(nearby, state))}</button>` : ''}
               <div class="ht-actionbar">
-                ${btn('open-trade', t('Trade'), `ht-btn-primary ${glow('trade')}`)}
-                ${btn('open-work', t(featureUnlocked(state, 'hire') ? 'Work &amp; Hire' : 'Work'), `ht-btn-good ${glow('work')}`)}
+                ${btn('open-trade', `${t('Trade')} [T]`, `ht-btn-primary ${glow('trade')}`)}
+                ${btn('open-work', `${t(featureUnlocked(state, 'hire') ? 'Work &amp; Hire' : 'Work')} [F]`, `ht-btn-good ${glow('work')}`)}
                 ${open ? btn('open-map', t('Map [M]')) + btn('open-ledger', t('Ledger [L]')) : ''}
                 ${btn('end-day', t('Sleep [N]'), glow('sleep'))}
                 <button class="ht-btn" data-act="audio" data-bus="muted" aria-label="${t('Sound')}">${this.audio.muted ? '🔇' : '🔊'}</button>
@@ -1168,13 +1243,11 @@ export class GameUI {
         const bus = target.dataset.bus as 'muted' | AudioBus;
         this.audio = this.cb.onAudio(bus);
         if (this.lastState) this.render(this.lastState, this.lastNearby);
-        this.root.querySelector<HTMLElement>(`[data-act="audio"][data-bus="${bus}"]`)?.focus();
         break;
       }
       case 'assist': {
         if (this.cb.onCycleAssist) this.assist = this.cb.onCycleAssist();
         if (this.lastState) this.render(this.lastState, this.lastNearby);
-        this.root.querySelector<HTMLElement>('[data-act="assist"]')?.focus();
         break;
       }
       case 'close':

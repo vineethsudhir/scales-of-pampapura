@@ -1,13 +1,16 @@
 export interface InputHandlers {
   onInteract(): void;
   onSecondary(): void;
+  onTrade(): void;
   onMap(): void;
   onLedger(): void;
   onWonders(): void;
   onWork(): void;
+  onStory(): void;
   onEndDay(): void;
   onBack(): void;
   onToggleHandheld(): void;
+  onMenuKey?(key: string, shift: boolean, repeat: boolean): boolean;
 }
 
 export class InputController {
@@ -20,13 +23,24 @@ export class InputController {
   constructor(canvas: HTMLCanvasElement, deck: HTMLElement | null, handlers: InputHandlers) {
     addEventListener('keydown', (e) => {
       const target = e.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+        if (e.key === 'Escape') { e.preventDefault(); target.blur(); }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if ((k === ' ' || k === 'enter') && target instanceof HTMLElement && target.closest('button, a, [data-act]')) return;
+      if (handlers.onMenuKey?.(k, e.shiftKey, e.repeat)) {
+        e.preventDefault();
+        return;
+      }
+      if ((k === ' ' || k === 'enter') && target instanceof HTMLElement && target.closest('button, a, summary, [data-act]')) return;
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
       this.keys.add(k);
       if (e.repeat) return;
       if (k === 'e' || k === ' ' || k === 'enter') handlers.onInteract();
+      else if (k === 't') handlers.onTrade();
+      else if (k === 'f') handlers.onWork();
+      else if (k === 'o') handlers.onStory();
       else if (k === 'm') handlers.onMap();
       else if (k === 'l') handlers.onLedger();
       else if (k === 'k') handlers.onWonders();

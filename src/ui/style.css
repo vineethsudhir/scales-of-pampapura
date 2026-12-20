@@ -56,6 +56,12 @@ body {
   background: var(--gold);
 }
 
+.ht-btn:focus-visible, .ht-goal:focus-visible, .ht-prompt:focus-visible, summary:focus-visible, .ht-input:focus-visible {
+  outline: 3px solid var(--indigo);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--gold);
+}
+
 .ht-btn:active:not(:disabled) {
   transform: translate(1px, 1px);
   box-shadow: 1px 1px 0 var(--border);
