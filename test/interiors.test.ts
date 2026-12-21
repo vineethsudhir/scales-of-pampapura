@@ -221,7 +221,9 @@ test('homes: upgrades add floor area and furnishings while preserving every stat
     assert.ok(vertices > lastVertices, h);
     lastVertices = vertices;
     assert.deepEqual(room.stations.map(s => [s.label, s.open]), [
-      ['Step outside', 'exit'], ['Charpoy · sleep', 'sleep'], ['Chest', { kind: 'chest' }], ['Ledger desk', { kind: 'home' }],
+      ['Step outside', 'exit'], ['Charpoy · sleep', 'sleep'],
+      ...(h === 'loft' ? [] : [['Chest', { kind: 'chest' }]]),
+      ['Ledger desk', { kind: 'home' }],
     ]);
   }
 });

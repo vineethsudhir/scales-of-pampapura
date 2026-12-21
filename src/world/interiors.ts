@@ -247,7 +247,7 @@ const HOUSE: Record<HomeId, [number, number, PalKey, PalKey, PalKey]> = {
   townhouse: [16, 12, 'wood', 'graniteLight', 'indigo'],
   haveli: [20, 14.5, 'cream', 'dressedStone', 'vermilion'],
 };
-/** The same three stations in every home, and a grander room around them on each step of the ladder. */
+/** The home interior: loft has only a mat and desk; rented homes add a lockable chest and grander rooms. */
 function home(id: HomeId): Room {
   const [w, d, floor, wall, carpet] = HOUSE[id];
   const loft = id === 'loft', canal = id === 'canal', grand = id === 'haveli', fine = !loft && !canal;
@@ -273,11 +273,13 @@ function home(id: HomeId): Room {
   k.cyl(0.17, 0.17, 1, 'cream', { x: 0.5 - x, y: loft ? 0.23 : 0.78, z: -z - 0.94, rz: Math.PI / 2 });
   r.solid(-x, -z, 1.5, 2.6).station('Charpoy · sleep', 1.6 - x, 0.5 - z, 'sleep');
 
-  // Chest, with sacks beside it once it fills up
-  k.box(1.44, 0.7, 0.9, 'wood', { x, z: -z - 0.5 }).cyl(0.45, 0.45, 1.5, 'woodDark', { x: x + 0.75, y: 0.7, z: -z - 0.5, rz: Math.PI / 2 });
-  for (const dx of fine ? [-0.52, 0.52] : [0]) k.box(0.16, 0.88, 0.95, fine ? 'gold' : 'iron', { x: x + dx, y: 0.28, z: -z - 0.5 });
-  r.solid(x, -z - 0.5, 1.5, 0.9).pile('pepper', [[x - 1.3, 0, -z - 0.6], [x - 2.1, 0, -z - 0.6], [x - 1.7, 0.5, -z - 0.6]], share)
-    .station('Chest', x - 0.2, 0.9 - z, { kind: 'chest' });
+  // Chest, with sacks beside it once it fills up (only in rented homes that have a chest)
+  if (!loft) {
+    k.box(1.44, 0.7, 0.9, 'wood', { x, z: -z - 0.5 }).cyl(0.45, 0.45, 1.5, 'woodDark', { x: x + 0.75, y: 0.7, z: -z - 0.5, rz: Math.PI / 2 });
+    for (const dx of fine ? [-0.52, 0.52] : [0]) k.box(0.16, 0.88, 0.95, fine ? 'gold' : 'iron', { x: x + dx, y: 0.28, z: -z - 0.5 });
+    r.solid(x, -z - 0.5, 1.5, 0.9).pile('pepper', [[x - 1.3, 0, -z - 0.6], [x - 2.1, 0, -z - 0.6], [x - 1.7, 0.5, -z - 0.6]], share)
+      .station('Chest', x - 0.2, 0.9 - z, { kind: 'chest' });
+  }
 
   r.table(x + 0.2, 1, fine ? 1.5 : 1, fine ? 3 : 1.8, 0.8, fine ? 'woodDark' : 'wood')
     .station('Ledger desk', x - (fine ? 1.5 : 1), 0.75, { kind: 'home' });
