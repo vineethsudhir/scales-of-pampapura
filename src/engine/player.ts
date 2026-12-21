@@ -1,7 +1,7 @@
 import { CATALOG } from '../models/catalog.ts';
 import type { ModelMeta } from '../models/types.ts';
 import type { DistrictId } from '../sim/data.ts';
-import { BARRIERS, BARRIER_T, closedRect, DISTRICTS, DOORS, landing, PLACES, portalEnds, PORTALS, RIVER_N, RIVER_Z, wadeAt, WORLD } from '../world/layout.ts';
+import { BARRIERS, BARRIER_T, closedRect, DISTRICTS, DOORS, landing, PLACES, portalEnds, PORTALS, RIVER_N, RIVER_Z, VILLAGE_HOMES, wadeAt, WORLD } from '../world/layout.ts';
 import type { Place, Portal } from '../world/layout.ts';
 
 interface Rect { x0: number; x1: number; z0: number; z1: number }
@@ -30,6 +30,7 @@ const SOLIDS: readonly Rect[] = [
     const meta = (CATALOG as Record<string, ModelMeta>)[p.m]!;
     return meta.colliders.map((c) => rectFromCollider(p.x, p.z, p.ry ?? 0, c));
   }),
+  ...VILLAGE_HOMES.map(([x, z, ry, st]) => rectFromCollider(x, z, ry, { x: 0, z: 0, w: st ? 5.6 : 4.8, d: st ? 4.4 : 3.8 })),
 ];
 
 const PLAYER_R = 0.42;

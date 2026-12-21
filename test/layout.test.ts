@@ -5,7 +5,7 @@ import type { ModelMeta } from '../src/models/types.ts';
 import { blockedAt, PlayerController } from '../src/engine/player.ts';
 import { buildCrowds } from '../src/world/crowds.ts';
 import { buildScatter } from '../src/world/scatter.ts';
-import { BARRIERS, BARRIER_T, DISTRICTS, DOORS, doorstep, PLACES, PORTALS, RIVER_N, RIVER_Z, TIER_PROPS, WORLD } from '../src/world/layout.ts';
+import { BARRIERS, BARRIER_T, DISTRICTS, DOORS, doorstep, PLACES, PORTALS, RIVER_N, RIVER_Z, TIER_PROPS, VILLAGE_HOMES, WORLD } from '../src/world/layout.ts';
 import { DISTRICT_IDS } from '../src/sim/data.ts';
 
 interface R { id: string; x0: number; x1: number; z0: number; z1: number }
@@ -21,7 +21,10 @@ const rect = (id: string, px: number, pz: number, ry: number, c: { x: number; z:
 const meta = (id: string) => (CATALOG as Record<string, ModelMeta>)[id]!;
 
 test('footprints do not overlap (ridges may)', () => {
-  const rs = PLACES.filter((p) => p.m !== 'boulder_ridge').map((p) => rect(`${p.m}@${p.x},${p.z}`, p.x, p.z, p.ry ?? 0, { x: 0, z: 0, w: meta(p.m).w, d: meta(p.m).d }));
+  const rs = [
+    ...PLACES.filter((p) => p.m !== 'boulder_ridge').map((p) => rect(`${p.m}@${p.x},${p.z}`, p.x, p.z, p.ry ?? 0, { x: 0, z: 0, w: meta(p.m).w, d: meta(p.m).d })),
+    ...VILLAGE_HOMES.map(([x, z, ry, st]) => rect(`village_home@${x},${z}`, x, z, ry, { x: 0, z: 0, w: st ? 5.6 : 4.8, d: st ? 4.4 : 3.8 })),
+  ];
   const hits: string[] = [];
   rs.forEach((a, i) => rs.slice(i + 1).forEach((b) => {
     if (a.x0 < b.x1 - 0.01 && b.x0 < a.x1 - 0.01 && a.z0 < b.z1 - 0.01 && b.z0 < a.z1 - 0.01) hits.push(`${a.id} x ${b.id}`);
@@ -32,7 +35,11 @@ test('footprints do not overlap (ridges may)', () => {
 const T = BARRIER_T / 2;
 const barriers: R[] = BARRIERS.map(({ line: [x0, z0, x1, z1] }) => x0 === x1
   ? { id: 'barrier', x0: x0 - T, x1: x1 + T, z0, z1 } : { id: 'barrier', x0, x1, z0: z0 - T, z1: z1 + T });
-const solids = [...barriers, ...PLACES.flatMap((p) => meta(p.m).colliders.map((c) => rect(p.m, p.x, p.z, p.ry ?? 0, c)))];
+const solids = [
+  ...barriers,
+  ...PLACES.flatMap((p) => meta(p.m).colliders.map((c) => rect(p.m, p.x, p.z, p.ry ?? 0, c))),
+  ...VILLAGE_HOMES.map(([x, z, ry, st]) => rect('village_home', x, z, ry, { x: 0, z: 0, w: st ? 5.6 : 4.8, d: st ? 4.4 : 3.8 })),
+];
 const key = (x: number, z: number) => `${x},${z}`;
 /** Flood fill for a player of radius 0.4 on a 0.5 grid. */
 function reach(start: readonly [number, number], extra: R[] = []): Set<string> {
@@ -51,10 +58,10 @@ function reach(start: readonly [number, number], extra: R[] = []): Set<string> {
 }
 
 test('barriers stay clear of models', () => {
-  const hits = PLACES.filter((p) => p.m !== 'boulder_ridge').flatMap((p) => {
-    const a = rect(p.m, p.x, p.z, p.ry ?? 0, { x: 0, z: 0, w: meta(p.m).w, d: meta(p.m).d });
-    return barriers.filter((b) => a.x0 < b.x1 - 0.01 && b.x0 < a.x1 - 0.01 && a.z0 < b.z1 - 0.01 && b.z0 < a.z1 - 0.01).map((b) => `${a.id} x ${b.x0},${b.z0}`);
-  });
+  const hits = [
+    ...PLACES.filter((p) => p.m !== 'boulder_ridge').map((p) => rect(p.m, p.x, p.z, p.ry ?? 0, { x: 0, z: 0, w: meta(p.m).w, d: meta(p.m).d })),
+    ...VILLAGE_HOMES.map(([x, z, ry, st]) => rect(`village_home@${x},${z}`, x, z, ry, { x: 0, z: 0, w: st ? 5.6 : 4.8, d: st ? 4.4 : 3.8 })),
+  ].flatMap((a) => barriers.filter((b) => a.x0 < b.x1 - 0.01 && b.x0 < a.x1 - 0.01 && a.z0 < b.z1 - 0.01 && b.z0 < a.z1 - 0.01).map((b) => `${a.id} x ${b.x0},${b.z0}`));
   assert.deepEqual(hits, []);
 });
 

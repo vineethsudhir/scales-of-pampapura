@@ -149,6 +149,8 @@ export const ROADS: readonly (readonly [number, number])[][] = [
 
 const mandapasEW = (z: number, ry: number, xs: number[]): Place[] => xs.map((x) => ({ m: 'bazaar_mandapa', x, z, ry }));
 const mandapasNS = (x: number, ry: number, zs: number[]): Place[] => zs.map((z) => ({ m: 'bazaar_mandapa', x, z, ry }));
+const ridges = (rows: readonly (readonly [number, number, 'a' | 'b' | 'c', number])[]): Place[] =>
+  rows.map(([x, z, variant, ry]) => ({ m: 'boulder_ridge', x, z, variant, ry }));
 
 export const PLACES: readonly Place[] = [
   // ---- 1. HAMPI BAZAAR (NW: x -94..-14, z -59..-3) ----
@@ -255,6 +257,18 @@ export const PLACES: readonly Place[] = [
   { m: 'boulder_ridge', x: 66, z: -112, variant: 'b', ry: 0.15 },
   { m: 'boulder_ridge', x: 92, z: -84, variant: 'a', ry: 1.2 },
 
+  // ---- CORNER GRANITE HILLS (small Hampi rocky knolls framing empty district corners) ----
+  ...ridges([
+    [-87, -52, 'a', 0.3], [-20, -53, 'b', -0.2], [-87, -14, 'c', 0.45],
+    [-20, 3, 'b', 0.35], [-87, 29, 'a', -0.3],
+    [-87, 42, 'b', 0.25], [26, 39, 'a', -0.35], [26, 82, 'c', 0.3],
+    [38, 14, 'c', 0.3], [87, 15, 'b', -0.3], [38, 82, 'a', 0.4], [87, 82, 'b', -0.25],
+    [37, -54, 'a', 0.2], [87, -53, 'c', -0.3], [38, 2, 'b', 0.35], [87, 2, 'a', -0.2],
+    [-9, -54, 'b', 0.3], [26, -54, 'a', -0.2], [26, -16, 'c', 0.4],
+    [-87, 94, 'b', 0.2], [-87, 118, 'a', -0.3], [87, 94, 'c', 0.3], [86, 118, 'b', -0.2],
+    [38, -112, 'b', 0.25],
+  ]),
+
   // ---- ONE PRIME BAZAAR STAND PER DISTRICT: a roped-off pitch until the trader wins it. id = its district ----
   { m: 'player_stand', id: 'hampi_bazaar', x: -59, z: -7, ry: Q }, // where the pilgrims step off Hemakuta's stair
   { m: 'player_stand', id: 'krishna_bazaar', x: -36, z: 27 },
@@ -264,6 +278,32 @@ export const PLACES: readonly Place[] = [
   { m: 'player_stand', id: 'soolai_bazaar', x: -8, z: -39 },       // first thing on the gem row, coming from Hampi
   { m: 'player_stand', id: 'kamalapura', x: -2, z: 93, ry: -Q },    // inside the gatehouse, where the caravans halt
   { m: 'player_stand', id: 'anegundi', x: 52, z: -108 },            // in the citadel's shadow
+];
+
+/** Ambient Vijayanagara village cottages & courtyard houses [x, z, ry, style (0 cottage, 1 courtyard)]. Solid colliders, instanced in scatter.ts. */
+export const VILLAGE_HOMES: readonly (readonly [number, number, number, 0 | 1])[] = [
+  // Kamalapura village west & east lanes
+  [-74, 97, 0, 0], [-65, 97, 0, 1], [-55, 98, 0, 0], [-46, 97, 0, 1],
+  [-71, 115, Math.PI, 1], [-60, 115, Math.PI, 0], [-48, 115, Math.PI, 0],
+  [18, 97, 0, 1], [28, 98, 0, 0], [39, 97, 0, 1], [50, 98, 0, 0], [62, 97, 0, 1], [73, 98, 0, 0],
+  [23, 115, Math.PI, 0], [35, 116, Math.PI, 1], [47, 115, Math.PI, 0], [59, 115, Math.PI, 1], [71, 116, Math.PI, 0],
+  // Anegundi old walled village
+  [44, -88, 0, 0], [52, -85, 0, 1], [39, -104, Q, 0], [68, -103, 0, 1], [61, -104, 0, 0],
+  // Krishna Bazaar & Hiriya Canal farm homes
+  [-24, 15, -Q, 0], [-24, 24, -Q, 1], [-24, 30, Math.PI, 0],
+  [-85, 6, Q, 0], [-84, 15, Q, 1], [-83, 23, Q, 0], [-69, 29, 0, 1],
+  // Hampi Bazaar riverbank & quiet back lanes
+  [-75, -49, 0, 0], [-65, -50, 0, 1], [-56, -50, 0, 0], [-34, -50, 0, 1], [-26, -49, 0, 0],
+  [-33, -11, Math.PI, 0], [-23, -11, Math.PI, 1],
+  // Soolai Bazaar riverside cottages
+  [-4, -50, 0, 0], [6, -51, 0, 1], [16, -51, 0, 0],
+  // Moorish / Cavalry Quarter residential blocks
+  [41, 22, Q, 0], [41, 32, Q, 1], [82, 24, -Q, 1], [82, 33, -Q, 0],
+  [43, 68, 0, 1], [52, 74, 0, 0], [68, 75, Math.PI, 1], [77, 76, Math.PI, 0],
+  // Vitthala Bazaar southern residential lanes
+  [44, -14, 0, 0], [44, -5, 0, 1], [80, -14, -Q, 1], [80, -6, -Q, 0],
+  // Pan Supari village edge
+  [23, 68, -Q, 1], [14, 68, -Q, 0], [-47, 79, Math.PI, 0],
 ];
 
 /** Buildings the trader can walk into, and the room behind each door. A home opens only to whoever rents it. */

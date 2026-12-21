@@ -7,6 +7,7 @@ import type { Plugin } from 'vite';
  * untouched; a test keeps src/ away from the features cut here.
  */
 export const OFF = /^(?:USE_(?:ALPHAHASH|ALPHAMAP|ALPHATEST|ANISOTROPY|AOMAP|BATCHING|BUMPMAP|CLEARCOAT|COLOR_ALPHA|DIFFUSE_ROUGHNESS|DISPERSION|DISPLACEMENTMAP|EMISSIVEMAP|ENVMAP|GRADIENTMAP|IRIDESCENCE|INSTANCING_MORPH|LIGHTMAP|LOGARITHMIC_DEPTH_BUFFER|MATCAP|METALNESSMAP|MORPH|NORMALMAP|RETROREFLECTION|REVERSED_DEPTH_BUFFER|ROUGHNESSMAP|SHEEN|SKINNING|SPECULAR|TANGENT|THICKNESSMAP|TRANSMISSION)|(?:PHYSICAL|DITHERING|DECODE_VIDEO_TEXTURE|IOR|ALPHA_TO_COVERAGE|PREMULTIPLIED_ALPHA)$)/;
+const ZERO_IF = /^#if\s+NUM_(?:SPOT_LIGHT\w*|RECT_AREA_LIGHTS|CLIPPING_PLANES|POINT_LIGHT_SHADOWS)\s*>\s*0\s*$/;
 const UNUSED_SHADERS = /^\t(background|backgroundCube|cube|distance|equirect|linedashed|meshlambert|meshmatcap|meshnormal|meshphong|meshtoon|points|shadow|sprite)_(vert|frag): .+?(?=,?$)/gm;
 
 /** Answers every #ifdef and #ifndef about a feature that is off. Everything else stays line for line. */
@@ -19,8 +20,9 @@ export function cutShader(glsl: string): string {
     const kept = open.every((o) => o.keep);
     const [, not, name] = line.match(/^#if(n?)def\s+(\w+)/) ?? [];
     if (line.startsWith('#if')) {
-      const ours = name !== undefined && OFF.test(name);
-      open.push({ keep: !ours || not === 'n', ours });
+      const zero = ZERO_IF.test(line);
+      const ours = zero || (name !== undefined && OFF.test(name));
+      open.push({ keep: !ours || (!zero && not === 'n'), ours });
       if (ours || !kept) continue;
     } else if (line.startsWith('#el') && open.at(-1)!.ours) {
       const top = open.at(-1)!;
