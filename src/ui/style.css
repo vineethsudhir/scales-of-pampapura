@@ -109,6 +109,10 @@ body {
   max-width: 48%;
 }
 
+.ht-hud-card [title], .ht-tag[title], .ht-map-node [title] {
+  cursor: help;
+}
+
 .ht-row {
   display: flex;
   align-items: center;

@@ -119,7 +119,7 @@ const ui = {
   'Unpaid helpers left!': 'ಕೂಲಿ ಸಿಗದ ಆಳುಗಳು ಹೊರಟುಹೋದರು!', 'Wilted:': 'ಬಾಡಿದ್ದು:', '👂 Tomorrow, 3 in 4:': '👂 ನಾಳೆ, ನಾಲ್ಕರಲ್ಲಿ ಮೂರು ಸಲ ನಿಜ:',
   'Maryada: fair trade and gifts raise it.': 'ಮರ್ಯಾದೆ: ನ್ಯಾಯದ ವ್ಯಾಪಾರ ಮತ್ತು ಕಾಣಿಕೆಗಳಿಂದ ಬೆಳೆಯುತ್ತದೆ.', 'Three doors': 'ಮೂರು ಬಾಗಿಲುಗಳು',
   'Music': 'ಸಂಗೀತ', 'Effects': 'ಸದ್ದು', 'Movement guide assistance': 'ದಾರಿ ತೋರುವ ಬಾಣ',
-  'Smart': 'ಜಾಣ', 'Full': 'ಸದಾ', 'Hints': 'ಸುಳಿವು', 'Off': 'ಬೇಡ', 'Pocket Mode': 'ಕಿಸೆ ಆಟ', 'Your road': 'ನಿಮ್ಮ ದಾರಿ', 'Reflections': 'ಕಲಿತ ಪಾಠಗಳು', 'Today:': 'ಇಂದು:',
+  'Smart': 'ಜಾಣ', 'Full': 'ಸದಾ', 'Hints': 'ಸುಳಿವು', 'Off': 'ಬೇಡ', 'Pocket Mode': 'ಕಿಸೆ ಆಟ', 'Your road': 'ನಿಮ್ಮ ದಾರಿ', 'Icons': 'ಚಿಹ್ನೆಗಳು', 'Reflections': 'ಕಲಿತ ಪಾಠಗಳು', 'Today:': 'ಇಂದು:',
   // ruin and endings
   'Nothing left': 'ಕೈ ಬರಿದಾಯಿತು', 'Reach 🪙{0} and you may trade again.': '🪙{0} ಸೇರಿಸಿದರೆ ಮತ್ತೆ ವ್ಯಾಪಾರ ಮಾಡಬಹುದು.', '⚒ Carry loads': '⚒ ಮೂಟೆ ಹೊರಿ', '🌙 Smuggle': '🌙 ಕಳ್ಳಸಾಗಣೆ',
   'Seed #{0}': 'ಸಂತೆ #{0}', 'What really happened': 'ನಿಜವಾಗಿ ನಡೆದದ್ದು', 'Share': 'ಹಂಚಿಕೊಳ್ಳಿ', 'Play again': 'ಮತ್ತೆ ಆಡಿ',

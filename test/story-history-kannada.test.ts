@@ -322,6 +322,28 @@ test('Kannada needs no network: no font file, no font service, only fonts the sy
   assert.equal(tx('someone new'), 'someone new');
 });
 
+test('icons: tapping any icon with a title shows its meaning, and the Ledger lists an Icon key in both languages', () => {
+  const { root, ui, tap } = mkUi();
+  let clickFn: (e: unknown) => void = () => {};
+  const fakeRoot = {
+    innerHTML: '',
+    addEventListener: (_: string, f: typeof clickFn) => { clickFn = f; },
+    querySelector: () => null,
+  };
+  const ui2 = new GameUI(fakeRoot as unknown as HTMLElement, new Proxy({}, { get: () => () => undefined }) as unknown as UiCallbacks);
+  const s = state('game', { level: 5, heat: 2 });
+  ui2.setPanel({ kind: 'none' }, s);
+  // Simulate tapping a HUD icon span (e.g. Worth or Maryada) on touch/mouse
+  const tipEl = { title: 'Worth: coin, cargo and carts', closest: (sel: string) => (sel.includes('[title]') ? tipEl : null) };
+  clickFn({ target: tipEl });
+  assert.match(fakeRoot.innerHTML, /ht-toast">Worth: coin, cargo and carts</);
+  // Ledger includes collapsible Icons legend in both EN and KN
+  ui.setPanel({ kind: 'ledger' }, s);
+  assert.match(root.innerHTML, /❓ Icons<\/b><\/summary>[^]*Worth: coin, cargo and carts[^]*Maryada: your good name/);
+  tap('lang');
+  assert.match(root.innerHTML, /❓ ಚಿಹ್ನೆಗಳು<\/b><\/summary>[^]*ಒಟ್ಟು ಆಸ್ತಿ: ಪಣ, ಸರಕು, ಗಾಡಿ[^]*ಮರ್ಯಾದೆ: ನಿಮ್ಮ ಒಳ್ಳೆಯ ಹೆಸರು/);
+});
+
 // ---------------------------------------------------------------------------
 // 3. Story Mode and Game Mode
 // ---------------------------------------------------------------------------

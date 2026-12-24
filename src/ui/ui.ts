@@ -375,7 +375,8 @@ export class GameUI {
     let dirty = false;
     if (this.toastText && performance.now() > this.toastUntil) {
       this.toastText = '';
-      dirty = true;
+      if (this.panel.kind === 'none') dirty = true;
+      else this.root.querySelector?.('.ht-toast')?.remove?.();
     }
     const key = (n: NearbyInteractable | null) => (n ? `${n.kind}:${n.label}` : '');
     if (key(this.lastNearby) !== key(nearby)) {
@@ -997,7 +998,7 @@ export class GameUI {
         : locked ? `<span class="ht-sub">${lockText(locked)}</span>`
         : hops === 1 ? `<button class="ht-btn ${via && !tale ? 'ht-btn-danger' : 'ht-btn-primary'} ${d === target ? 'ht-glow' : ''}" data-act="fast-travel" data-to="${d}" ${!tale && state.watches < 1 ? 'disabled' : ''}>${t(via === 'toll' ? '🚧 Toll' : via === 'ferry' ? '🛶 Ferry' : 'Go')}${tale ? '' : ` · ${ICON.watch}1`}</button>`
         : `<span class="ht-sub">${t('{0} stops away', hops)}</span>`;
-      return `<div class="ht-panel ht-map-node ${d === state.at ? 'current' : ''}"><b>${d === target ? '➤ ' : ''}${esc(DISTRICT_NAME[d])}${state.stands[d] ? ' 🧺' : ''}${HOMES[state.home].at === d ? ' 🏠' : ''}</b>${pills}<div>${btn}</div></div>`;
+      return `<div class="ht-panel ht-map-node ${d === state.at ? 'current' : ''}"><b>${d === target ? '➤ ' : ''}${esc(DISTRICT_NAME[d])}${state.stands[d] ? ` <span title="${t('Your stand')}">🧺</span>` : ''}${HOMES[state.home].at === d ? ` <span title="${t('your home')}">🏠</span>` : ''}</b>${pills}<div>${btn}</div></div>`;
     }).join('');
     return `
       <div class="ht-map-overlay">
@@ -1037,6 +1038,7 @@ export class GameUI {
       ${featureUnlocked(state, 'map') ? `<div>${ICON.maryada} <b>${state.maryada}</b> ${t('Maryada: fair trade and gifts raise it.')}</div>` : ''}
       ${featureUnlocked(state, 'credit') ? `<div class="ht-box"><b>${t('Three doors')}</b>${doors.map((p) => `<div>${this.door(state, p)}</div>`).join('')}</div>` : ''}
       ${this.trail(state)}
+      ${this.iconLegend(state)}
       ${featureUnlocked(state, 'hire') ? this.reflections(state) : ''}
       <div class="ht-row">
         ${(['music', 'sfx'] as const).map((bus) => `<button class="ht-btn" data-act="audio" data-bus="${bus}">${t(bus === 'music' ? 'Music' : 'Effects')} ${'▮'.repeat(this.audio.muted ? 0 : this.audio[bus]).padEnd(3, '▯')}</button>`).join('')}
@@ -1054,6 +1056,18 @@ export class GameUI {
     if (!state.choices.length) return '';
     const p = PATH_INFO[pathOf(state)];
     return `<div class="ht-row"><b>${t('Your road')}</b> ${state.choices.map((id) => `<span title="${esc(CHOICE_TEXT[id].label)}">${CHOICE_TEXT[id].icon}</span>`).join(' › ')} <span class="ht-badge">${p.icon} ${p.name}</span></div>`;
+  }
+
+  /** Compact collapsible key to HUD, map and cargo icons. */
+  private iconLegend(state: SimState): string {
+    const items: [string, string][] = [
+      [ICON.coin, t('Coin')], [ICON.worth, t('Worth: coin, cargo and carts')], [ICON.maryada, t('Maryada: your good name')],
+      [ICON.load, t('Load')], [ICON.watch, t('Watches left today')], [ICON.heat, t('Heat: the guards are watching')],
+      ['🏦', t('Loan')], ['📜', t('Contract')], ['👂', t('Rumour for tomorrow')],
+      ['▼', t('Cheap to buy here')], ['▲', t('Sells high here')],
+      ...visibleGoods(state).map((g): [string, string] => [GOOD_INFO[g].icon, GOOD_INFO[g].name]),
+    ];
+    return `<details class="ht-box"><summary><b>❓ ${t('Icons')}</b></summary><div class="ht-grid-2 ht-sub" style="margin-top:6px;">${items.map(([ic, lbl]) => `<div><b>${ic}</b> ${esc(lbl)}</div>`).join('')}</div></details>`;
   }
 
   /** What the trade has taught so far. Closed until the reader opens it; never announced. */
@@ -1106,7 +1120,13 @@ export class GameUI {
   }
 
   private handleClick(e: Event) {
-    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-act]');
+    const el = e.target as HTMLElement | null;
+    const tip = el?.closest<HTMLElement>('[title]:not([data-act])');
+    if (tip?.title) {
+      this.toast(tip.title, 3200);
+      return;
+    }
+    const target = el?.closest<HTMLElement>('[data-act]');
     if (!target) return;
     const act = target.dataset.act;
     if (act === 'close-backdrop' && e.target !== target) return;
